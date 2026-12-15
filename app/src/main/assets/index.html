@@ -1160,7 +1160,7 @@
   const ic = n => '<svg class="ic"><use href="#i-' + n + '"/></svg>';
   /* ===== OFFLINE ENGINE: local copy of the sheet + sync queue ===== */
   /* ===== Google Sheet connections: the app can talk to any sheet that has the FB IDs Vault script ===== */
-  const DEFAULT_URL = 'https://script.google.com/macros/s/AKfycbzxWFxsW1yWfO2Zp6J4dZccVzylUkUBtiy0nfT4g-FmUhswU6D7WKj-fOHEIA_kH7t5/exec';
+  const DEFAULT_URL = 'https://script.google.com/macros/s/AKfycbwFtmhvMas0649XIxUfdzgpOoMPWL2mcc9si6yOtMjUcq8b0H4yRNdbuMt8JJiE7L83/exec';
   const CACHE_KEYS = ['uvs','uvq','uvp','uv','uvt','uvf','uvl','uvn','uvnames'];
   const rawGet = k => { try { return localStorage.getItem(k); } catch (e) { return null; } };
   function savedConns(){ try{ const l=JSON.parse(rawGet('uvconns')||'[]'); return Array.isArray(l)?l.filter(c=>c&&c.id&&c.url):[]; }catch(e){ return []; } }
