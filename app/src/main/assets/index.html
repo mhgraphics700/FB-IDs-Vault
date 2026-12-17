@@ -1213,7 +1213,7 @@
     const ic = n => '<svg class="ic"><use href="#i-' + n + '"/></svg>';
     /* ===== OFFLINE ENGINE: local copy of the sheet + sync queue ===== */
     /* ===== Google Sheet connections: the app can talk to any sheet that has the FB IDs Vault script ===== */
-    const DEFAULT_URL = 'https://script.google.com/macros/s/AKfycbzPk6viL4ARGAXOpLISCp9XVGw3FtiYcooWZ9kmeSQBclFZHX2UUxf_VnvDFTdlIYHO/exec';
+    const DEFAULT_URL = 'https://script.google.com/macros/s/AKfycbx1dJFepOOIOweW9Pp3XGjNYAUi2E84lker9nHClPZgEsE4nm7fOC14Rmnqggk7Wkn1/exec';
     const CACHE_KEYS = ['uvs','uvq','uvp','uv','uvt','uvf','uvl','uvn','uvnames'];
     const rawGet = k => { try { return localStorage.getItem(k); } catch (e) { return null; } };
     function savedConns(){ try{ const l=JSON.parse(rawGet('uvconns')||'[]'); return Array.isArray(l)?l.filter(c=>c&&c.id&&c.url):[]; }catch(e){ return []; } }
@@ -1368,7 +1368,15 @@
     const LDL={sync:'Syncing with sheet',sell:'Getting your IDs',add:'Adding stock',undo:'Undoing order',returns:'Returning IDs',replacemany:'Replacing IDs',replace:'Replacing ID',setpass:'Saving password',changepin:'Changing PIN',about:'Checking connection'};
     function busy(d,a){BUSY=Math.max(0,BUSY+d);clearTimeout(LT);if(BUSY>0){const t=$('ldTxt');if(t&&a)t.textContent=LDL[a]||'Working';LT=setTimeout(()=>$('loader').classList.add('on'),120)}else $('loader').classList.remove('on')}
     async function net(req){const bg=req&&(req.action==='sync'||req.action==='sell');if(!bg)busy(1,req&&req.action);try{return await net0(req)}finally{if(!bg)busy(-1)}}   // sheet sync runs silently in the background (no capsule)
+    function netPage(req){   // opened from the Apps Script web page: talk to this same deployment, no link needed
+      return new Promise(function(res,rej){
+        google.script.run.withSuccessHandler(function(r){
+          if(req.action==='sync'&&!(req.ops&&req.ops.length)){var s=JSON.stringify(r);if(s===window.__lastSync){res({same:true});return}window.__lastSync=s}
+          res(r)}).withFailureHandler(function(e){rej(new Error((e&&e.message)||String(e)))}).api(Object.assign({},req,{pin:PIN}));
+      });
+    }
     async function net0(req){
+      if(netMode()==='page')return netPage(req);
       const c=new AbortController(), t=setTimeout(()=>c.abort(),60000);
       try{
         const r=await fetch(APP_URL,{method:'POST',redirect:'follow',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify(Object.assign({},req,{pin:PIN})),signal:c.signal});
