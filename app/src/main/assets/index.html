@@ -909,8 +909,8 @@
                     <span class="cbadge" id="addInfo"></span>
                 </div>
                 <div class="err hidden" id="addWarn" style="margin:0 0 10px">Sheet script is old. Deploy the latest Code.gs, otherwise categories are not saved.</div>
-                <div class="cmp">
-                    <div class="field"><label>Names type</label><div class="opts" id="addTyS" role="radiogroup" aria-label="Names type"></div></div>
+                <div class="field"><label>Add to</label><div class="opts sm" id="addToS" role="radiogroup" aria-label="Add to"></div></div>
+                <div class="cmp"><div class="field"><label>Names type</label><div class="opts" id="addTyS" role="radiogroup" aria-label="Names type"></div></div>
                     <div class="field"><label>Gender</label><div class="opts" id="addGeS" role="radiogroup" aria-label="Gender"></div></div>
                 </div>
                 <div class="field"><label>Each line also contains</label>
@@ -978,14 +978,7 @@
                             <div class="uids" id="uOut"></div>
                         </div>
                     </section>
-                    <section class="card">
-                        <h3>Add used stock</h3><p class="sub">Goes only into the Used stock, never into the main stock.</p>
-                        <label class="chk"><input type="checkbox" id="uHasPw">Each line is UID|password</label>
-                        <div class="field"><input id="uPass" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Same password for every ID (optional)"></div>
-                        <div class="field"><textarea id="uTxt" placeholder="Paste one UID per line"></textarea></div>
-                        <button class="btn" id="uAddBtn" onclick="usedAdd()">Add to used stock</button>
-                        <div class="err" id="uAddErr"></div>
-                    </section>
+                    <section class="card"><h3>Add used stock</h3><p class="sub">Same form as Add New Stock: category, DP, page, password, 2FA, cookies and supplier. Goes only into the Used stock.</p><button class="btn" onclick="setAddTo(true);showTab('add')">Open Add New Stock (Used)</button></section>
                 </div>
                 <div class="stack">
                     <section class="card"><h3>Used stock</h3>
@@ -1179,7 +1172,7 @@
             </div></div>
         <div id="odPwp"></div>
         <div class="uids od-list" id="odUids"></div>
-        <div class="facts" style="margin-top:14px"><button id="odUndo" class="btn sm ghost" onclick="undo(OD.order,true)"><svg class="ic"><use href="#i-undo"/></svg>Undo this order</button><button id="odRet" class="btn sm" onclick="odRetToggle()"><svg class="ic"><use href="#i-swap"/></svg>Return some IDs</button><button class="btn sm ghost" onclick="odReceipt()"><svg class="ic"><use href="#i-share"/></svg>Receipt</button></div>
+        <div class="facts" style="margin-top:14px"><button id="odUndo" class="btn sm ghost" onclick="odUndoBtn()"><svg class="ic"><use href="#i-undo"/></svg>Undo this order</button><button id="odRet" class="btn sm" onclick="odRetToggle()"><svg class="ic"><use href="#i-swap"/></svg>Return some IDs</button><button class="btn sm ghost" onclick="odReceipt()"><svg class="ic"><use href="#i-share"/></svg>Receipt</button></div>
         <div class="hidden" id="odRetBox" style="margin-top:12px">
             <div class="facts" style="margin-bottom:8px;align-items:center"><button type="button" class="mini" onclick="odRetAll(true)">Select all</button><button type="button" class="mini" onclick="odRetAll(false)">Clear</button><span id="odRetN" style="margin-left:auto;color:var(--muted);font-weight:700;font-size:13px">0 selected</span></div>
             <div class="uids od-list" id="odRetList" style="white-space:normal;max-height:30vh"></div>
@@ -1207,7 +1200,7 @@
 <div class="toast" id="toast"></div>
 
 <script>
-    const APP_VER = 15; let SCRIPT_VER = 0;
+    const APP_VER = 16; let SCRIPT_VER = 0;
     let LASTIDS = [], LASTMISS = [], PIN = '', LAST = [], LASTNAME = '', MODE = 'normal', ROWS = [];
     const $ = id => document.getElementById(id);
     const ic = n => '<svg class="ic"><use href="#i-' + n + '"/></svg>';
@@ -1294,11 +1287,11 @@
     const TYPES=[['E','English'],['M','Muslim'],['H','Hindu'],['X','Mix']], GENS=[['M','Male'],['F','Female'],['X','Mix']];
     const catOf=u=>(DB&&DB.tags&&DB.tags[u])||'XX';
     /* 2FA key + cookies are not in the sheet snapshot (too big); they are loaded when an order is opened/copied and kept here */
-    const XC={};
-    const flOf=u=>(DB&&DB.fl&&DB.fl[u])||'';
+    const XC={}, UP={}, UF={};
+    const flOf=u=>(DB&&DB.fl&&DB.fl[u])||UF[u]||'';
     const hasX=u=>/[AK]/.test(flOf(u));
     const fmtLite=u=>(DB&&DB.pw&&DB.pw[u])?u+'|'+DB.pw[u]:u;
-    const fmt=u=>{const p=(DB&&DB.pw&&DB.pw[u])||'',x=XC[u];if(!p&&!x)return u;const arr=[u,p,x?x[0]:'',x?x[1]:''];while(arr.length>1&&!arr[arr.length-1])arr.pop();return arr.join('|')};   // UID|password|2FA|cookies
+    const fmt=u=>{const p=(DB&&DB.pw&&DB.pw[u])||UP[u]||'',x=XC[u];if(!p&&!x)return u;const arr=[u,p,x?x[0]:'',x?x[1]:''];while(arr.length>1&&!arr[arr.length-1])arr.pop();return arr.join('|')};   // UID|password|2FA|cookies
     async function ensureX(uids){
       const need=uids.filter(u=>hasX(u)&&!XC[u]);
       for(let i=0;i<need.length;i+=400){
@@ -1324,7 +1317,7 @@
     }
     const availN=s=>DB.stock.reduce((n,u)=>n+(selMatch(u,s)?1:0),0);
     function selFull(s){const p=[catName(s.ty,s.ge)];for(const k in FK)if(s[k])p.push(FLN[k][s[k]==='y'?0:1]);return p.join(', ')}
-    const ADDF={dp:false,pg:false};
+    const ADDF={dp:false,pg:false}; var ADDU=false; function setAddTo(v){ADDU=!!v;drawCats()}
     function addFlags(){return (ADDF.dp?'D':'')+(ADDF.pg?'P':'')}
     function togAddF(k){ADDF[k]=!ADDF[k];drawCats()}
     function setAddDp(v){ADDF.dp=!!v;drawCats();try{cnt()}catch(e){}}
@@ -1350,7 +1343,8 @@
       DB.sales.forEach(x=>{if(x.status!=='Undone')x.uids.forEach(u=>{DB.sold[u]=x})});
     }
     function applyOp(op){
-      if(op.t==='add'){if(op.pws)Object.assign(DB.pw,op.pws);const rc=op.cat&&op.cat!=='XX',nw=[],bf=String(op.flags||'');op.uids.forEach(u=>{if(DB.sold[u])return;if(!DB.set.has(u)){nw.push(u);DB.set.add(u)}if(rc)DB.tags[u]=op.cat;const x=op.xs&&op.xs[u];addFl(u,bf+(x&&x[0]?'A':'')+(x&&x[1]?'K':''))});DB.stock=DB.stock.concat(nw)}   /* one order: always at the bottom */
+    if(op.used)return;
+    if(op.t==='add'){if(op.pws)Object.assign(DB.pw,op.pws);const rc=op.cat&&op.cat!=='XX',nw=[],bf=String(op.flags||'');op.uids.forEach(u=>{if(DB.sold[u])return;if(!DB.set.has(u)){nw.push(u);DB.set.add(u)}if(rc)DB.tags[u]=op.cat;const x=op.xs&&op.xs[u];addFl(u,bf+(x&&x[0]?'A':'')+(x&&x[1]?'K':''))});DB.stock=DB.stock.concat(nw)}   /* one order: always at the bottom */
       else if(op.t==='sell'){
         const take=new Set(op.uids); DB.stock=DB.stock.filter(u=>!take.has(u));
         DB.sales.push({order:'P'+op.n,date:op.date,customer:op.customer,qty:op.uids.length,rate:op.rate,amount:op.rate*op.uids.length,uids:op.uids.slice(),mode:op.mode,status:'Pending',opId:op.id});
@@ -1436,12 +1430,15 @@
       const op={id:newId(),t:'sell',customer,rate,mode:fresh?'Fresh':'Normal',date:Date.now(),uids,n:nextN(),ty:sl.ty,ge:sl.ge,dp:sl.dp,pg:sl.pg,fa:sl.fa,fk:sl.fk};
       Q.push(op); saveQueue(); applyOp(op); return op;
     }
-    function localAdd(text,cat,fields,pass,flags,allowBad,sup){
+    function localAdd(text,cat,fields,pass,flags,allowBad,sup,used){
       const ent=parseEntries(text,fields).map(([u,p,a,c])=>[u,p||pass||'',a,c]);
       if(!ent.length)return{ok:false,error:'No UIDs found'};
       const code=/^[EMHX][MFX]$/.test(cat)?cat:'XX', bf=String(flags||'').replace(/[^DP]/g,''), pws={}, xs={}, fresh=[], moved=[], sk={stock:0,sold:0,bad:0};
-      const badSet=new Set((DB.bad||[]).map(x=>x[0]));
-      ent.forEach(([u,p,a,c])=>{
+      if(used){const pw2={},xs2={},all2=[];ent.forEach(([u,p,a,c])=>{all2.push(u);if(p){pw2[u]=p;UP[u]=p}if(a||c)xs2[u]=[a,c];const f2=bf+(a?'A':'')+(c?'K':'');let t=UF[u]||'';for(const ch of f2)if(t.indexOf(ch)<0)t+=ch;if(t)UF[u]=t});Object.assign(XC,xs2);
+      const op2={id:newId(),t:'add',used:true,uids:all2,date:Date.now(),cat:code,pws:pw2,xs:xs2,flags:bf,bad:!!allowBad,sup:String(sup||'').trim().slice(0,40)};Q.push(op2);saveQueue();
+      return{ok:true,added:all2.length,moved:0,duplicates:0,skip:{stock:0,sold:0,bad:0},uids:all2,opId:op2.id}}
+    const badSet=new Set((DB.bad||[]).map(x=>x[0]));
+    ent.forEach(([u,p,a,c])=>{
         const f=bf+(a?'A':'')+(c?'K':'');
         if(DB.sold[u]){sk.sold++;return}
         if(DB.set.has(u)){
@@ -1480,7 +1477,7 @@
         if(r&&!r.ok)return{ok:false,error:r.error};
         return{ok:true,uids:(r&&r.uids)||op.uids,order:r?r.order:'pending',amount:op.rate*op.uids.length,stats:stats()};
       }
-      if(a==='add'){const r=localAdd(req.text,req.cat,req.fields,req.pass,req.flags,req.bad,req.supplier); if(!r.ok)return r; await sync(); r.stats=stats(); return r}
+      if(a==='add'){const r=localAdd(req.text,req.cat,req.fields,req.pass,req.flags,req.bad,req.supplier,req.used); if(!r.ok)return r; await sync(); if(r.opId&&RES[r.opId]&&RES[r.opId].ok){const s=RES[r.opId];['added','moved','duplicates','skip','ustats'].forEach(k=>{if(s[k]!==undefined)r[k]=s[k]})} r.stats=stats(); return r}
       if(a==='history'){
         const from=req.from?new Date(req.from+'T00:00:00').getTime():0, to=req.to?new Date(req.to+'T23:59:59').getTime():Infinity, cu=String(req.customer||'').toLowerCase();
         return{ok:true,history:DB.sales.slice().reverse().filter(x=>x.date>=from&&x.date<=to&&(!cu||String(x.customer).toLowerCase().indexOf(cu)>=0)).slice(0,200)
@@ -1574,7 +1571,7 @@
       const ent=parseEntries($('addTxt').value,addFields()), allowBad=$('addBad').checked;
       const badSet=new Set(((DB&&DB.bad)||[]).map(x=>x[0]));
       let nw=0,st=0,so=0,bd=0;
-      if(DB)ent.forEach(([u])=>{if(DB.sold[u])so++;else if(DB.set.has(u))st++;else if(badSet.has(u)&&!allowBad)bd++;else nw++});
+      if(ADDU)nw=ent.length;else if(DB)ent.forEach(([u])=>{if(DB.sold[u])so++;else if(DB.set.has(u))st++;else if(badSet.has(u)&&!allowBad)bd++;else nw++});
       const c=[];
       if(!ent.length)c.push('<span class="ac">Paste UIDs above</span>');
       else{
@@ -1595,7 +1592,7 @@
       }
       $('addChips').innerHTML=c.join('');
       {const pv=$('addPv'),e0=ent[0];if(pv){if(e0&&addFields().length){pv.classList.remove('hidden');const t=(x,n)=>x?'<b>OK</b> <i>('+x.length+' chars)</i>':'<b class="no">empty</b>';pv.innerHTML='First line: <code>'+esc(e0[0])+'</code>'+(ADDS.p?' &middot; Password '+t(e0[1]):'')+(ADDS.a?' &middot; 2FA '+t(e0[2]):'')+(ADDS.c?' &middot; Cookies '+t(e0[3]):'')}else pv.classList.add('hidden')}}
-      $('addBtn').innerHTML=ic('add')+(nw?'Add '+money(nw)+' new ID'+(nw===1?'':'s'):(st?'Update existing IDs':'Add to stock'));
+      $('addBtn').innerHTML=ic('add')+(nw?'Add '+money(nw)+' new ID'+(nw===1?'':'s')+(ADDU?' to Used stock':''):(st?'Update existing IDs':(ADDU?'Add to Used stock':'Add to stock')));
     }
 
     /* ===== 24h session + wrong-PIN lockout ===== */
@@ -1728,12 +1725,13 @@
         grp('gpFa','selFaS',YN,'fa','selFa',(W.fa.y||0)>0);
         grp('gpFk','selFkS',YN,'fk','selFk',(W.fk.y||0)>0);
       }
-      put('addTyS',optsHtml([TYPES[3]].concat(TYPES.slice(0,3)),ADDC.ty,'addTy'));
+      put('addToS',[[false,'Main stock'],[true,'Used stock']].map(x=>'<button type="button" class="opt'+(!!ADDU===x[0]?' on':'')+'" role="radio" aria-checked="'+(!!ADDU===x[0])+'" onclick="setAddTo('+x[0]+')">'+x[1]+'</button>').join(''));
+    put('addTyS',optsHtml([TYPES[3]].concat(TYPES.slice(0,3)),ADDC.ty,'addTy'));
       put('addGeS',optsHtml([GENS[2]].concat(GENS.slice(0,2)),ADDC.ge,'addGe'));
       put('addDpS',[[false,'Without DP'],[true,'With DP']].map(x=>'<button type="button" class="opt'+(!!ADDF.dp===x[0]?' on':'')+'" role="radio" aria-checked="'+(!!ADDF.dp===x[0])+'" onclick="setAddDp('+x[0]+')">'+x[1]+'</button>').join(''));
       put('addFlagS',[['pg','Page already created']].map(x=>'<button type="button" class="opt'+(ADDF[x[0]]?' on':'')+'" role="checkbox" aria-checked="'+!!ADDF[x[0]]+'" onclick="togAddF(\''+x[0]+'\')">'+x[1]+'</button>').join(''));
       {const fc={D:0,P:0,A:0,K:0};DB.stock.forEach(u=>{const f=flOf(u);for(const k in fc)if(f.indexOf(k)>=0)fc[k]++});const fi=$('flagInfo');if(fi)fi.textContent='With DP: '+money(fc.D)+' \u00b7 Page created: '+money(fc.P)+' \u00b7 2FA: '+money(fc.A)+' \u00b7 Cookies: '+money(fc.K)}
-      $('addInfo').textContent=catName(ADDC.ty,ADDC.ge).replace(', ',' \u00b7 ')+(ADDF.dp?' \u00b7 With DP':' \u00b7 Without DP')+(ADDF.pg?' \u00b7 Page':'');
+      $('addInfo').textContent=(ADDU?'Used \u00b7 ':'')+catName(ADDC.ty,ADDC.ge).replace(', ',' \u00b7 ')+(ADDF.dp?' \u00b7 With DP':' \u00b7 Without DP')+(ADDF.pg?' \u00b7 Page':'');
       $('addWarn').classList.toggle('hidden',!TAGS_OLD); try{cnt()}catch(e){}
       $('selInfo').textContent=money(CT.sel)+' IDs available'+(selActive(SEL)?' in this selection':''); try{updTot()}catch(e){}
       {
@@ -1786,32 +1784,32 @@
       $('addErr').textContent='';
       const ty=ADDC.ty||'X', ge=ADDC.ge||'X', code=ty+ge;   // category chosen with the option chips
       ADDC.ty=ty; ADDC.ge=ge;
-      const flags=addFlags(), fields=addFields(), pass=!ADDS.p?$('addPass').value.trim():'', hadPass=ADDS.p||!!pass;
+      const used=!!ADDU, flags=addFlags(), fields=addFields(), pass=!ADDS.p?$('addPass').value.trim():'', hadPass=ADDS.p||!!pass;
       $('addBtn').disabled=true;
-      const r=await run({action:'add',text:$('addTxt').value,cat:code,fields,pass,flags,bad:$('addBad').checked,supplier:$('addSup').value.trim()},'addErr');
+      const r=await run({action:'add',used,text:$('addTxt').value,cat:code,fields,pass,flags,bad:$('addBad').checked,supplier:$('addSup').value.trim()},'addErr');
       if(r){
         $('addTxt').value=''; $('addPass').value=''; cnt(); renderStats(r.stats);
         const ids=r.uids||[], pending=Q.length>0, sk=r.skip||{stock:0,sold:0,bad:0};
-        const miss=(!pending&&code!=='XX')?ids.filter(u=>catOf(u)!==code).length:0;
+        const miss=(!pending&&!used&&code!=='XX')?ids.filter(u=>catOf(u)!==code).length:0;
         const L=[];
         L.push('Category: <b>'+esc(catName(ty,ge))+'</b> (Batch in sheet: <b>'+(code==='XX'?'blank':code)+'</b>)');
-        L.push('New IDs added: <b>'+money(r.added)+'</b> at the <b>bottom</b> of the stock (first pasted = upper, last pasted = freshest)');
+        L.push('New IDs added: <b>'+money(r.added)+'</b> at the <b>bottom</b> of the '+(used?'<b>Used</b> ':'')+'stock (first pasted = upper, last pasted = freshest)');
         if(flags)L.push('Marked: <b>'+(flags.indexOf('D')>=0?'DP':'')+(flags.length>1?' + ':'')+(flags.indexOf('P')>=0?'Page created':'')+'</b>');
         {const n2=ids.filter(u=>flOf(u).indexOf('A')>=0).length,nk=ids.filter(u=>flOf(u).indexOf('K')>=0).length;if(n2)L.push('2FA saved on <b>'+money(n2)+'</b> IDs');if(nk)L.push('Cookies saved on <b>'+money(nk)+'</b> IDs')}
         if(r.moved)L.push('Category / password updated on IDs already in stock: <b>'+money(r.moved)+'</b>');
         if(sk.stock)L.push('Skipped, already in stock: <b>'+money(sk.stock)+'</b>');
         if(sk.sold)L.push('Skipped, already sold: <b>'+money(sk.sold)+'</b> (use the Returns tab to take them back)');
         if(sk.bad)L.push('Skipped, marked Bad: <b>'+money(sk.bad)+'</b> (tick "re-add Bad IDs" to add them)');
-        L.push('Now in this category: <b>'+money(CATS[code]||0)+'</b> IDs');
-        L.push('Total stock: <b>'+money(r.stats.available)+'</b> IDs');
-        const wp=ids.filter(u=>pwOf(u)), dp=new Set(wp.map(pwOf));
+        if(!used)L.push('Now in this category: <b>'+money(CATS[code]||0)+'</b> IDs');
+        L.push(used?'Used stock now: <b>'+money(r.ustats?r.ustats.available:0)+'</b> IDs':'Total stock: <b>'+money(r.stats.available)+'</b> IDs');
+        const wp=used?[]:ids.filter(u=>pwOf(u)), dp=new Set(wp.map(pwOf));
         if(wp.length)L.push('Passwords saved on <b>'+money(wp.length)+'</b> IDs ('+dp.size+' different)');
-        else if(hadPass&&!pending)L.push('<span style="color:var(--warn)">No passwords were saved.</span>');
+        else if(hadPass&&!pending&&!used)L.push('<span style="color:var(--warn)">No passwords were saved.</span>');
         if(pending)L.push('<span style="color:var(--warn)">No internet. The IDs will reach the sheet after the next sync.</span>');
         if(miss)L.push('<span style="color:var(--bad)"><b>Warning:</b> the category of '+miss+' IDs was not saved in the sheet. Deploy the latest Code.gs (Manage deployments, Edit, New version).</span>');
-        const pmiss=(!pending&&!ADDS.p&&pass)?ids.filter(u=>!(DB.pw&&DB.pw[u])).length:0;
+        const pmiss=(!pending&&!ADDS.p&&pass&&!used)?ids.filter(u=>!(DB.pw&&DB.pw[u])).length:0;
         if(pmiss)L.push('<span style="color:var(--bad)"><b>Warning:</b> the password of '+pmiss+' IDs was not saved in the sheet. Deploy the latest Code.gs (Manage deployments, Edit, New version).</span>');
-        $('amT').textContent=(r.added||r.moved)?'Stock added':'No new IDs were added';
+        $('amT').textContent=(r.added||r.moved)?(used?'Used stock added':'Stock added'):'No new IDs were added';
         $('amBody').innerHTML=L.join('<br>');
         showModal('addModal');
       }
@@ -1924,7 +1922,7 @@
 
     /* ===== Passwords: grouped copy helpers ===== */
     const PWP={};
-    const pwOf=u=>(DB&&DB.pw&&DB.pw[u])||'';
+    const pwOf=u=>(DB&&DB.pw&&DB.pw[u])||UP[u]||'';
     function pwGroups(uids){const m=new Map();uids.forEach(u=>{const p=pwOf(u);if(!m.has(p))m.set(p,[]);m.get(p).push(u)});return Array.from(m,([pw,ids])=>({pw,ids}))}
     const copyIdsOnly=a=>copyText(a.join('\n'));
     function copyPassOnly(a){const g=pwGroups(a).filter(x=>x.pw);copyText(g.length===1&&g[0].ids.length===a.length?g[0].pw:a.map(pwOf).join('\n'))}
@@ -2662,6 +2660,46 @@
       var r=await run({action:'markbad',uids:a}); if(!r)return;
       var n=r.removed+r.removedUsed; toast(n+' moved to Bad'+(a.length>n?', '+(a.length-n)+' were not in stock':'')); renderStats(r.stats);
     }
+</script>
+<script>
+    /* ===== v16: Used IDs work exactly like main IDs (IDs / passwords / 2FA / cookies copy, same Add form) ===== */
+    function uPrep(h){
+      var uids=[];(h.lines||[]).forEach(function(ln,i){var k=ln.indexOf('|'),u=(k<0?ln:ln.slice(0,k)).trim(),p=k<0?'':ln.slice(k+1);if(!u)return;uids.push(u);if(p)UP[u]=p;var f=(h.fl||[])[i];if(f)UF[u]=f});
+      h.uids=uids;return h;
+    }
+    async function usedLoad(){
+      var a=await run({action:'usedstats'}); if(a)uStatsDraw(a.ustats);
+      var r=await run({action:'usedorders'}); if(!r)return; UL=r.orders.map(uPrep); uDraw();
+    }
+    function uRow(i){var h=UL[i];return{order:h.order,date:h.date,customer:h.customer,qty:h.uids.length,rate:h.rate,amount:h.amount,uids:h.uids,mode:'Normal',status:h.status,used:true}}
+    async function usedSell(){
+      $('uSellErr').textContent=''; var customer=$('uCust').value.trim(), b=$('uSellBtn'); b.disabled=true;
+      var r=await run({action:'usedsell',customer:customer,qty:$('uQty').value,rate:$('uRate').value,mode:UM},'uSellErr');
+      b.disabled=false; if(!r)return;
+      Object.assign(UP,r.pw||{}); Object.assign(UF,r.fl||{}); Object.assign(XC,r.x||{});
+      LASTIDS=r.uids.slice(); LAST=LASTIDS.map(fmt); LASTNAME=customer; LASTMISS=[];
+      $('pwBar').classList.add('hidden');
+      $('resTitle').textContent=r.uids.length+' used IDs for '+customer+(r.amount?' ('+money(r.amount)+')':'')+', Order #'+r.order;
+      $('resMeta').innerHTML=kv('Customer',esc(customer))+kv('Order','#'+r.order)+kv('Quantity',money(r.uids.length)+' IDs')+kv('Total',r.amount?money(r.amount):'-')+kv('Which IDs',UM==='fresh'?'Fresh (newest)':'Normal (oldest first)')+kv('Stock','Used stock');
+      $('uids').textContent=LAST.join('\n'); drawResPw(); showModal('resModal'); $('lastBtn').classList.remove('hidden');
+      uStatsDraw(r.ustats); $('uCust').value=''; $('uQty').value=''; usedLoad();
+    }
+    async function uCopy(i){var u=UL[i].uids;await ensureX(u);copyText(lines(u))}
+    async function uSave(i){var u=UL[i].uids;await ensureX(u);saveTxt(lines(u),UL[i].customer+'_used'+UL[i].order)}
+    async function uShare(i){var u=UL[i].uids;await ensureX(u);shareText(lines(u))}
+    function uView(i){openOrder(uRow(i))}
+    async function uUndo(o,fromModal){
+      if(!(await ask('Undo used order #'+o+'? Its IDs go back to the Used stock.',{title:'Undo order?',ok:'Undo order',danger:true})))return;
+      var r=await run({action:'usedundo',order:o}); if(r){toast('Order #'+o+' undone');if(fromModal)closeModal();usedLoad()}
+    }
+    function odUndoBtn(){if(OD&&OD.used)uUndo(OD.order,true);else undo(OD.order,true)}
+    function uDraw(){
+      var box=$('uList'), q=($('uQ')?$('uQ').value:'').trim().toLowerCase(), rows=[];
+      UL.forEach(function(h,i){if(!q||String(h.customer).toLowerCase().indexOf(q)>=0)rows.push([h,i])});
+      if(!rows.length){box.innerHTML='<div class="empty">'+(UL.length?'No order matches.':'No used orders yet.')+'</div>';return}
+      box.innerHTML=rows.map(function(p){var h=p[0],i=p[1];return '<div class="h-item'+(h.status==='Undone'?' undone':'')+'"><div class="who clk" onclick="uView('+i+')"><b>'+esc(h.customer)+' <span class="tag">Used</span>'+dpTag(h.uids)+'</b><span>Order #'+h.order+', '+esc(h.date)+(h.amount?', '+money(h.amount):'')+(h.status==='Undone'?', undone':'')+'</span></div><span class="qty">'+h.qty+'</span><button class="btn sm" onclick="uView('+i+')">'+ic('eye')+'View</button><button class="btn sm ghost" onclick="uCopy('+i+')">'+ic('copy')+'Copy</button><button class="btn sm ghost" onclick="uSave('+i+')">'+ic('down')+'.txt</button><button class="btn sm ghost" onclick="uShare('+i+')">'+ic('share')+'Share</button>'+(h.status==='Undone'?'':'<button class="btn sm ghost" onclick="uUndo('+h.order+')">'+ic('undo')+'Undo</button>')+'</div>'}).join('');
+    }
+    (function(){var o=window.openOrder;window.openOrder=async function(a,b){await o(a,b);if(a&&a.used)$('odRet').classList.add('hidden')}})();
 </script>
 </body>
 </html>
