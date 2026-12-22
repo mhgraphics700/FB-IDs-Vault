@@ -878,13 +878,15 @@
                     <button class="btn sm" onclick="loadHistory()"><svg class="ic"><use href="#i-filter"/></svg>Filter</button>
                     <button class="btn sm ghost" onclick="exportCsv()"><svg class="ic"><use href="#i-down"/></svg>CSV</button>
                 </div>
-                <div class="chips" id="ordQuick"><button type="button" class="chip" onclick="ordRange(&quot;today&quot;)">Today</button><button type="button" class="chip" onclick="ordRange(&quot;yday&quot;)">Yesterday</button><button type="button" class="chip" onclick="ordRange(&quot;week&quot;)">Last 7 days</button><button type="button" class="chip" onclick="ordRange(&quot;month&quot;)">This month</button><button type="button" class="chip" onclick="ordRange(&quot;all&quot;)">All</button></div>
+                <div class="mrow"><div class="field"><label for="fMonth">Month</label><input type="month" id="fMonth" onchange="ordMonth(this.value)"></div></div>
+        <div class="chips" id="ordQuick"><button type="button" class="chip" onclick="ordRange(&quot;today&quot;)">Today</button><button type="button" class="chip" onclick="ordRange(&quot;yday&quot;)">Yesterday</button><button type="button" class="chip" onclick="ordRange(&quot;week&quot;)">Last 7 days</button><button type="button" class="chip" onclick="ordRange(&quot;month&quot;)">This month</button><button type="button" class="chip" onclick="ordRange(&quot;all&quot;)">All</button></div>
                 <div class="selinfo" id="ordSum"></div>
                 <div class="hist" id="hist"></div>
             </section>
 
             <section class="card hidden" data-tab="cust">
-                <h3>Customers</h3><p class="sub">Top buyers first.</p><div class="field"><input id="custQ" placeholder="Search customer" oninput="drawCust()" aria-label="Search customer"></div><div class="hist" id="custList"></div>
+                <h3>Customers</h3><p class="sub">Top buyers first.</p><div class="mrow"><div class="field"><label for="cMonth">Month</label><input type="month" id="cMonth" onchange="loadCust()"></div><button type="button" class="mini" onclick="$('cMonth').value='';loadCust()">All time</button></div><div class="opts sm" id="cSrc" style="margin-bottom:10px"><button type="button" class="opt on" data-v="main" onclick="cSrc('main')">Main</button><button type="button" class="opt" data-v="used" onclick="cSrc('used')">Used</button><button type="button" class="opt" data-v="all" onclick="cSrc('all')">All</button></div>
+        <div class="field"><input id="custQ" placeholder="Search customer" oninput="drawCust()" aria-label="Search customer"></div><div class="hist" id="custList"></div>
             </section>
 
             <section class="card hidden" data-tab="find">
@@ -909,8 +911,8 @@
                     <span class="cbadge" id="addInfo"></span>
                 </div>
                 <div class="err hidden" id="addWarn" style="margin:0 0 10px">Sheet script is old. Deploy the latest Code.gs, otherwise categories are not saved.</div>
-                <div class="cmp">
-                    <div class="field"><label>Names type</label><div class="opts" id="addTyS" role="radiogroup" aria-label="Names type"></div></div>
+                <div class="field"><label>Add to</label><div class="opts sm" id="addToS" role="radiogroup" aria-label="Add to"></div></div>
+<div class="cmp"><div class="field"><label>Names type</label><div class="opts" id="addTyS" role="radiogroup" aria-label="Names type"></div></div>
                     <div class="field"><label>Gender</label><div class="opts" id="addGeS" role="radiogroup" aria-label="Gender"></div></div>
                 </div>
                 <div class="field"><label>Each line also contains</label>
@@ -934,7 +936,8 @@
             <section class="card hidden" data-tab="ret" style="max-width:720px">
                 <h3>Returns &amp; Replacements</h3>
                 <p class="sub" id="retSub"></p>
-                <div class="seg" id="retSeg">
+                <div class="field"><label>IDs from</label><div class="opts sm" id="retSrc"><button type="button" class="opt on" data-v="main" onclick="setRetSrc('main')">Main IDs</button><button type="button" class="opt" data-v="used" onclick="setRetSrc('used')">Used IDs</button></div></div>
+        <div class="seg" id="retSeg">
                     <button type="button" class="on" data-m="return" onclick="setRet('return')"><svg class="ic"><use href="#i-undo"/></svg><b>Return</b><small>Customer gave IDs back</small></button>
                     <button type="button" data-m="replace" onclick="setRet('replace')"><svg class="ic"><use href="#i-swap"/></svg><b>Replace</b><small>IDs that do not log in</small></button>
                 </div>
@@ -955,21 +958,44 @@
                 </div>
             </section>
 
-            <div class="g2 hidden" data-tab="used">
+            <section data-tab="used" class="kpis2 hidden">
+        <div class="hero" id="uKMain">
+          <div class="gauge" id="uGauge"><b id="uGaugePc">0%</b></div>
+          <div><span>Remaining used stock</span><b id="uAvH">0</b></div>
+          <div class="hr"><span>Total used IDs ever</span><b id="uTotH">0</b></div>
+          <div class="hbar"><i id="uHeroBar"></i></div>
+        </div>
+        <div class="sc">
+          <div class="sr"><div class="sl sold">Sold</div>
+            <div class="c"><b id="uDToday">0</b><span>Today</span></div>
+            <div class="c"><b id="uDMonth">0</b><span>This month</span></div>
+            <div class="c"><b id="uDSold">0</b><span>Total</span></div></div>
+          <div class="sr"><div class="sl earn">Earned</div>
+            <div class="c"><b id="uEToday">0</b><span>Today</span></div>
+            <div class="c"><b id="uEMonth">0</b><span>This month</span></div>
+            <div class="c"><b id="uEAll">0</b><span>Total</span></div></div>
+        </div>
+      </section>
+      <div class="g2 hidden" data-tab="used">
                 <div class="stack">
                     <section class="card">
                         <h3>Sell used IDs</h3><p class="sub">Separate stock. Main stock is not touched.</p>
                         <div class="row3">
-                            <div class="field"><label for="uCust">Customer name</label><input id="uCust" autocomplete="off" autocapitalize="words" spellcheck="false" maxlength="60" placeholder="e.g. Ali Khan"></div>
-                            <div class="field"><label for="uQty">Quantity</label><input id="uQty" type="number" inputmode="numeric" min="1" placeholder="50"></div>
-                            <div class="field"><label for="uRate">Rate per ID</label><input id="uRate" type="number" inputmode="decimal" min="0" placeholder="0"></div>
+                            <div class="field"><label for="uCust">Customer name</label><div class="ddwrap"><input id="uCust" oninput="uDrawNames()" onblur="uHideDd()" autocomplete="off" autocapitalize="words" spellcheck="false" maxlength="60" placeholder="e.g. Ali Khan"><div class="namedd hidden" id="uNameDd" role="listbox"></div></div></div>
+                            <div class="field"><label for="uQty">Quantity</label><input id="uQty" oninput="uUpdTot()" type="number" inputmode="numeric" min="1" placeholder="50"></div>
+                            <div class="field"><label for="uRate">Rate per ID</label><input id="uRate" oninput="uUpdTot()" type="number" inputmode="decimal" min="0" placeholder="0"></div>
                         </div>
-                        <div class="seg" id="uSeg">
+                        <div class="rep hidden" id="uRepHint"></div>
+            <div class="seg" id="uSeg">
                             <button type="button" class="on" data-m="normal" onclick="uSetMode('normal')"><svg class="ic"><use href="#i-clock"/></svg><b>Normal</b><small>Oldest first</small></button>
                             <button type="button" data-m="fresh" onclick="uSetMode('fresh')"><svg class="ic"><use href="#i-zap"/></svg><b>Fresh</b><small>Newest added</small></button>
                         </div>
+                        <div id="uSel"></div><div class="selinfo" id="uSelInfo"></div>
+            <div class="chips"><button class="chip" data-uq="10" onclick="uSetQty(10)">10</button><button class="chip" data-uq="25" onclick="uSetQty(25)">25</button><button class="chip" data-uq="50" onclick="uSetQty(50)">50</button><button class="chip" data-uq="100" onclick="uSetQty(100)">100</button><button class="chip" data-uq="500" onclick="uSetQty(500)">500</button><button class="chip" onclick="uSetQty(-1)">Max</button><span class="tot" id="uTot"></span></div>
+            <div class="sumline" id="uSumLine"></div>
                         <button class="btn" id="uSellBtn" onclick="usedSell()">Get used IDs</button>
                         <div class="err" id="uSellErr"></div>
+            <button type="button" class="btn ghost hidden" id="uLastBtn" style="margin-top:8px" onclick="uShowLast()"><svg class="ic"><use href="#i-eye"/></svg>Show last IDs again</button>
                         <div class="result hidden" id="uRes">
                             <div class="result-head"><b id="uResT"></b><div class="acts">
                                 <button class="btn sm" onclick="copyText($('uOut').textContent)"><svg class="ic"><use href="#i-copy"/></svg>Copy</button>
@@ -978,19 +1004,17 @@
                             <div class="uids" id="uOut"></div>
                         </div>
                     </section>
-                    <section class="card">
-                        <h3>Add used stock</h3><p class="sub">Goes only into the Used stock, never into the main stock.</p>
-                        <label class="chk"><input type="checkbox" id="uHasPw">Each line is UID|password</label>
-                        <div class="field"><input id="uPass" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Same password for every ID (optional)"></div>
-                        <div class="field"><textarea id="uTxt" placeholder="Paste one UID per line"></textarea></div>
-                        <button class="btn" id="uAddBtn" onclick="usedAdd()">Add to used stock</button>
-                        <div class="err" id="uAddErr"></div>
-                    </section>
+                    <section class="card"><h3>Add used stock</h3><p class="sub">Same form as Add New Stock: category, DP, page, password, 2FA, cookies and supplier. Goes only into the Used stock.</p><button class="btn" onclick="setAddTo(true);showTab('add')">Open Add New Stock (Used)</button></section>
                 </div>
                 <div class="stack">
-                    <section class="card"><h3>Used stock</h3>
+                    <section class="card"><h3>Last 7 days</h3><p class="sub">Used IDs sold per day</p><div class="bars" id="uChart"></div></section>
+          <section class="card"><h3>Used stock by category</h3><p class="sub">Remaining used IDs.</p><div id="uCgrid"></div></section>
+          <section class="card"><h3>Used stock</h3>
                         <div class="kv"><div><span>Available</span><b id="uAv">0</b></div><div><span>Sold</span><b id="uSold">0</b></div><div><span>Earned</span><b id="uEarn">0</b></div></div></section>
-                    <section class="card"><h3>Used orders</h3><div class="field" style="margin-top:10px"><input id="uQ" placeholder="Search customer" oninput="uDraw()" aria-label="Search used orders"></div><div class="hist" id="uList"></div></section>
+                    <section class="card"><h3>Used orders</h3><div class="mrow" style="margin-top:10px"><div class="field"><label for="uMonth">Month</label><input type="month" id="uMonth" onchange="usedLoad()"></div><button type="button" class="mini" onclick="$('uMonth').value='';usedLoad()">All time</button></div><div class="filters" style="grid-template-columns:1fr 1fr"><input id="uFrom" type="date" aria-label="From date" onchange="uDraw()"><input id="uTo" type="date" aria-label="To date" onchange="uDraw()"></div>
+            <div class="chips"><button type="button" class="chip" onclick="uRange('today')">Today</button><button type="button" class="chip" onclick="uRange('yday')">Yesterday</button><button type="button" class="chip" onclick="uRange('week')">Last 7 days</button><button type="button" class="chip" onclick="uRange('month')">This month</button><button type="button" class="chip" onclick="uRange('all')">All</button><button type="button" class="chip" onclick="uCsv()">CSV</button></div>
+            <div class="selinfo" id="uSum"></div>
+            <div class="field" style="margin-top:10px"><input id="uQ" placeholder="Search customer" oninput="uDraw()" aria-label="Search used orders"></div><div class="hist" id="uList"></div></section>
                 </div>
             </div>
 
@@ -998,7 +1022,7 @@
 
             <section class="card hidden" data-tab="chk" style="max-width:720px">
                 <h3>UID checker</h3><p class="sub">Paste UIDs and press Check. Each UID is sorted into Live or Dead.</p>
-                <div class="lbrow"><label for="ckTxt">UIDs</label><div class="tools"><button type="button" class="mini" onclick="ckLoadStock()"><svg class="ic"><use href="#i-box"/></svg>Load my stock</button><button type="button" class="mini" onclick="ckClear()"><svg class="ic"><use href="#i-x"/></svg>Clear</button></div></div>
+                <div class="lbrow"><label for="ckTxt">UIDs</label><div class="tools"><button type="button" class="mini" onclick="ckLoadStock()"><svg class="ic"><use href="#i-box"/></svg>Load my stock</button><button type="button" class="mini" onclick="ckLoadUsed()"><svg class="ic"><use href="#i-box"/></svg>Load used stock</button><button type="button" class="mini" onclick="ckClear()"><svg class="ic"><use href="#i-x"/></svg>Clear</button></div></div>
                 <textarea id="ckTxt" placeholder="Paste one UID per line" oninput="ckCnt()"></textarea>
                 <div class="selinfo" id="ckCnt" style="margin:8px 0 12px">0 UIDs</div>
                 <div class="acts"><button class="btn" id="ckBtn" style="flex:1" onclick="ckRun()">Check UIDs</button><button class="btn ghost hidden" id="ckStop" style="width:auto" onclick="CKSTOP=1">Stop</button></div>
@@ -1179,7 +1203,7 @@
             </div></div>
         <div id="odPwp"></div>
         <div class="uids od-list" id="odUids"></div>
-        <div class="facts" style="margin-top:14px"><button id="odUndo" class="btn sm ghost" onclick="undo(OD.order,true)"><svg class="ic"><use href="#i-undo"/></svg>Undo this order</button><button id="odRet" class="btn sm" onclick="odRetToggle()"><svg class="ic"><use href="#i-swap"/></svg>Return some IDs</button><button class="btn sm ghost" onclick="odReceipt()"><svg class="ic"><use href="#i-share"/></svg>Receipt</button></div>
+        <div class="facts" style="margin-top:14px"><button id="odUndo" class="btn sm ghost" onclick="odUndoBtn()"><svg class="ic"><use href="#i-undo"/></svg>Undo this order</button><button id="odRet" class="btn sm" onclick="odRetToggle()"><svg class="ic"><use href="#i-swap"/></svg>Return some IDs</button><button class="btn sm ghost" onclick="odReceipt()"><svg class="ic"><use href="#i-share"/></svg>Receipt</button></div>
         <div class="hidden" id="odRetBox" style="margin-top:12px">
             <div class="facts" style="margin-bottom:8px;align-items:center"><button type="button" class="mini" onclick="odRetAll(true)">Select all</button><button type="button" class="mini" onclick="odRetAll(false)">Clear</button><span id="odRetN" style="margin-left:auto;color:var(--muted);font-weight:700;font-size:13px">0 selected</span></div>
             <div class="uids od-list" id="odRetList" style="white-space:normal;max-height:30vh"></div>
@@ -1207,7 +1231,7 @@
 <div class="toast" id="toast"></div>
 
 <script>
-    const APP_VER = 15; let SCRIPT_VER = 0;
+    const APP_VER = 18; let SCRIPT_VER = 0;
     let LASTIDS = [], LASTMISS = [], PIN = '', LAST = [], LASTNAME = '', MODE = 'normal', ROWS = [];
     const $ = id => document.getElementById(id);
     const ic = n => '<svg class="ic"><use href="#i-' + n + '"/></svg>';
@@ -1294,11 +1318,11 @@
     const TYPES=[['E','English'],['M','Muslim'],['H','Hindu'],['X','Mix']], GENS=[['M','Male'],['F','Female'],['X','Mix']];
     const catOf=u=>(DB&&DB.tags&&DB.tags[u])||'XX';
     /* 2FA key + cookies are not in the sheet snapshot (too big); they are loaded when an order is opened/copied and kept here */
-    const XC={};
-    const flOf=u=>(DB&&DB.fl&&DB.fl[u])||'';
+    const XC={}, UP={}, UF={};
+    const flOf=u=>(DB&&DB.fl&&DB.fl[u])||UF[u]||'';
     const hasX=u=>/[AK]/.test(flOf(u));
     const fmtLite=u=>(DB&&DB.pw&&DB.pw[u])?u+'|'+DB.pw[u]:u;
-    const fmt=u=>{const p=(DB&&DB.pw&&DB.pw[u])||'',x=XC[u];if(!p&&!x)return u;const arr=[u,p,x?x[0]:'',x?x[1]:''];while(arr.length>1&&!arr[arr.length-1])arr.pop();return arr.join('|')};   // UID|password|2FA|cookies
+    const fmt=u=>{const p=(DB&&DB.pw&&DB.pw[u])||UP[u]||'',x=XC[u];if(!p&&!x)return u;const arr=[u,p,x?x[0]:'',x?x[1]:''];while(arr.length>1&&!arr[arr.length-1])arr.pop();return arr.join('|')};   // UID|password|2FA|cookies
     async function ensureX(uids){
       const need=uids.filter(u=>hasX(u)&&!XC[u]);
       for(let i=0;i<need.length;i+=400){
@@ -1324,7 +1348,7 @@
     }
     const availN=s=>DB.stock.reduce((n,u)=>n+(selMatch(u,s)?1:0),0);
     function selFull(s){const p=[catName(s.ty,s.ge)];for(const k in FK)if(s[k])p.push(FLN[k][s[k]==='y'?0:1]);return p.join(', ')}
-    const ADDF={dp:false,pg:false};
+    const ADDF={dp:false,pg:false}; var ADDU=false; function setAddTo(v){ADDU=!!v;drawCats()}
     function addFlags(){return (ADDF.dp?'D':'')+(ADDF.pg?'P':'')}
     function togAddF(k){ADDF[k]=!ADDF[k];drawCats()}
     function setAddDp(v){ADDF.dp=!!v;drawCats();try{cnt()}catch(e){}}
@@ -1350,7 +1374,8 @@
       DB.sales.forEach(x=>{if(x.status!=='Undone')x.uids.forEach(u=>{DB.sold[u]=x})});
     }
     function applyOp(op){
-      if(op.t==='add'){if(op.pws)Object.assign(DB.pw,op.pws);const rc=op.cat&&op.cat!=='XX',nw=[],bf=String(op.flags||'');op.uids.forEach(u=>{if(DB.sold[u])return;if(!DB.set.has(u)){nw.push(u);DB.set.add(u)}if(rc)DB.tags[u]=op.cat;const x=op.xs&&op.xs[u];addFl(u,bf+(x&&x[0]?'A':'')+(x&&x[1]?'K':''))});DB.stock=DB.stock.concat(nw)}   /* one order: always at the bottom */
+    if(op.used)return;
+    if(op.t==='add'){if(op.pws)Object.assign(DB.pw,op.pws);const rc=op.cat&&op.cat!=='XX',nw=[],bf=String(op.flags||'');op.uids.forEach(u=>{if(DB.sold[u])return;if(!DB.set.has(u)){nw.push(u);DB.set.add(u)}if(rc)DB.tags[u]=op.cat;const x=op.xs&&op.xs[u];addFl(u,bf+(x&&x[0]?'A':'')+(x&&x[1]?'K':''))});DB.stock=DB.stock.concat(nw)}   /* one order: always at the bottom */
       else if(op.t==='sell'){
         const take=new Set(op.uids); DB.stock=DB.stock.filter(u=>!take.has(u));
         DB.sales.push({order:'P'+op.n,date:op.date,customer:op.customer,qty:op.uids.length,rate:op.rate,amount:op.rate*op.uids.length,uids:op.uids.slice(),mode:op.mode,status:'Pending',opId:op.id});
@@ -1436,12 +1461,15 @@
       const op={id:newId(),t:'sell',customer,rate,mode:fresh?'Fresh':'Normal',date:Date.now(),uids,n:nextN(),ty:sl.ty,ge:sl.ge,dp:sl.dp,pg:sl.pg,fa:sl.fa,fk:sl.fk};
       Q.push(op); saveQueue(); applyOp(op); return op;
     }
-    function localAdd(text,cat,fields,pass,flags,allowBad,sup){
+    function localAdd(text,cat,fields,pass,flags,allowBad,sup,used){
       const ent=parseEntries(text,fields).map(([u,p,a,c])=>[u,p||pass||'',a,c]);
       if(!ent.length)return{ok:false,error:'No UIDs found'};
       const code=/^[EMHX][MFX]$/.test(cat)?cat:'XX', bf=String(flags||'').replace(/[^DP]/g,''), pws={}, xs={}, fresh=[], moved=[], sk={stock:0,sold:0,bad:0};
-      const badSet=new Set((DB.bad||[]).map(x=>x[0]));
-      ent.forEach(([u,p,a,c])=>{
+      if(used){const pw2={},xs2={},all2=[];ent.forEach(([u,p,a,c])=>{all2.push(u);if(p){pw2[u]=p;UP[u]=p}if(a||c)xs2[u]=[a,c];const f2=bf+(a?'A':'')+(c?'K':'');let t=UF[u]||'';for(const ch of f2)if(t.indexOf(ch)<0)t+=ch;if(t)UF[u]=t});Object.assign(XC,xs2);
+      const op2={id:newId(),t:'add',used:true,uids:all2,date:Date.now(),cat:code,pws:pw2,xs:xs2,flags:bf,bad:!!allowBad,sup:String(sup||'').trim().slice(0,40)};Q.push(op2);saveQueue();
+      return{ok:true,added:all2.length,moved:0,duplicates:0,skip:{stock:0,sold:0,bad:0},uids:all2,opId:op2.id}}
+    const badSet=new Set((DB.bad||[]).map(x=>x[0]));
+    ent.forEach(([u,p,a,c])=>{
         const f=bf+(a?'A':'')+(c?'K':'');
         if(DB.sold[u]){sk.sold++;return}
         if(DB.set.has(u)){
@@ -1480,15 +1508,15 @@
         if(r&&!r.ok)return{ok:false,error:r.error};
         return{ok:true,uids:(r&&r.uids)||op.uids,order:r?r.order:'pending',amount:op.rate*op.uids.length,stats:stats()};
       }
-      if(a==='add'){const r=localAdd(req.text,req.cat,req.fields,req.pass,req.flags,req.bad,req.supplier); if(!r.ok)return r; await sync(); r.stats=stats(); return r}
+      if(a==='add'){const r=localAdd(req.text,req.cat,req.fields,req.pass,req.flags,req.bad,req.supplier,req.used); if(!r.ok)return r; await sync(); if(r.opId&&RES[r.opId]&&RES[r.opId].ok){const s=RES[r.opId];['added','moved','duplicates','skip','ustats'].forEach(k=>{if(s[k]!==undefined)r[k]=s[k]})} r.stats=stats(); return r}
       if(a==='history'){
         const from=req.from?new Date(req.from+'T00:00:00').getTime():0, to=req.to?new Date(req.to+'T23:59:59').getTime():Infinity, cu=String(req.customer||'').toLowerCase();
         return{ok:true,history:DB.sales.slice().reverse().filter(x=>x.date>=from&&x.date<=to&&(!cu||String(x.customer).toLowerCase().indexOf(cu)>=0)).slice(0,200)
           .map(x=>({order:x.order,date:fmtD(x.date,1),customer:x.customer,qty:x.qty,rate:x.rate,amount:x.amount,uids:x.uids,mode:x.mode,status:x.status}))};
       }
-      if(a==='customers'){
+      if(a==='customers'&&(!req.src||req.src==='main')){
         const m={};
-        DB.sales.forEach(x=>{if(x.status==='Undone')return;const c=m[x.customer]=m[x.customer]||{name:x.customer,orders:0,qty:0,amount:0,last:0};c.orders++;c.qty+=Number(x.qty)||0;c.amount+=Number(x.amount)||0;c.last=Math.max(c.last,x.date)});
+        const mr=req.month?monthRange(req.month):null;DB.sales.forEach(x=>{if(x.status==='Undone')return;if(mr&&(x.date<mr[0]||x.date>=mr[1]))return;const c=m[x.customer]=m[x.customer]||{name:x.customer,orders:0,qty:0,amount:0,last:0};c.orders++;c.qty+=Number(x.qty)||0;c.amount+=Number(x.amount)||0;c.last=Math.max(c.last,x.date)});
         return{ok:true,list:Object.keys(m).map(k=>m[k]).sort((p,q)=>q.amount-p.amount||q.qty-p.qty).map(c=>(c.last=fmtD(c.last),c))};
       }
       if(a==='find'){
@@ -1496,7 +1524,8 @@
         const s=DB.sold[u]; if(s)return{ok:true,where:'sold',customer:s.customer,date:fmtD(s.date,1),order:s.order};
         if(DB.set.has(u))return{ok:true,where:'stock'};
         const b=DB.bad.find(x=>x[0]===u); if(b)return{ok:true,where:'bad',customer:b[1],order:b[2]};
-        return{ok:true,where:'none'};
+        try{const r2=await net({action:'find',uid:u});if(r2&&r2.ok&&r2.where!=='none')return r2}catch(e){}
+      return{ok:true,where:'none'};
       }
       // undo, replace, change PIN: these need internet
       try{
@@ -1574,7 +1603,7 @@
       const ent=parseEntries($('addTxt').value,addFields()), allowBad=$('addBad').checked;
       const badSet=new Set(((DB&&DB.bad)||[]).map(x=>x[0]));
       let nw=0,st=0,so=0,bd=0;
-      if(DB)ent.forEach(([u])=>{if(DB.sold[u])so++;else if(DB.set.has(u))st++;else if(badSet.has(u)&&!allowBad)bd++;else nw++});
+      if(ADDU)nw=ent.length;else if(DB)ent.forEach(([u])=>{if(DB.sold[u])so++;else if(DB.set.has(u))st++;else if(badSet.has(u)&&!allowBad)bd++;else nw++});
       const c=[];
       if(!ent.length)c.push('<span class="ac">Paste UIDs above</span>');
       else{
@@ -1595,7 +1624,7 @@
       }
       $('addChips').innerHTML=c.join('');
       {const pv=$('addPv'),e0=ent[0];if(pv){if(e0&&addFields().length){pv.classList.remove('hidden');const t=(x,n)=>x?'<b>OK</b> <i>('+x.length+' chars)</i>':'<b class="no">empty</b>';pv.innerHTML='First line: <code>'+esc(e0[0])+'</code>'+(ADDS.p?' &middot; Password '+t(e0[1]):'')+(ADDS.a?' &middot; 2FA '+t(e0[2]):'')+(ADDS.c?' &middot; Cookies '+t(e0[3]):'')}else pv.classList.add('hidden')}}
-      $('addBtn').innerHTML=ic('add')+(nw?'Add '+money(nw)+' new ID'+(nw===1?'':'s'):(st?'Update existing IDs':'Add to stock'));
+      $('addBtn').innerHTML=ic('add')+(nw?'Add '+money(nw)+' new ID'+(nw===1?'':'s')+(ADDU?' to Used stock':''):(st?'Update existing IDs':(ADDU?'Add to Used stock':'Add to stock')));
     }
 
     /* ===== 24h session + wrong-PIN lockout ===== */
@@ -1728,12 +1757,13 @@
         grp('gpFa','selFaS',YN,'fa','selFa',(W.fa.y||0)>0);
         grp('gpFk','selFkS',YN,'fk','selFk',(W.fk.y||0)>0);
       }
-      put('addTyS',optsHtml([TYPES[3]].concat(TYPES.slice(0,3)),ADDC.ty,'addTy'));
+      put('addToS',[[false,'Main stock'],[true,'Used stock']].map(x=>'<button type="button" class="opt'+(!!ADDU===x[0]?' on':'')+'" role="radio" aria-checked="'+(!!ADDU===x[0])+'" onclick="setAddTo('+x[0]+')">'+x[1]+'</button>').join(''));
+    put('addTyS',optsHtml([TYPES[3]].concat(TYPES.slice(0,3)),ADDC.ty,'addTy'));
       put('addGeS',optsHtml([GENS[2]].concat(GENS.slice(0,2)),ADDC.ge,'addGe'));
       put('addDpS',[[false,'Without DP'],[true,'With DP']].map(x=>'<button type="button" class="opt'+(!!ADDF.dp===x[0]?' on':'')+'" role="radio" aria-checked="'+(!!ADDF.dp===x[0])+'" onclick="setAddDp('+x[0]+')">'+x[1]+'</button>').join(''));
       put('addFlagS',[['pg','Page already created']].map(x=>'<button type="button" class="opt'+(ADDF[x[0]]?' on':'')+'" role="checkbox" aria-checked="'+!!ADDF[x[0]]+'" onclick="togAddF(\''+x[0]+'\')">'+x[1]+'</button>').join(''));
       {const fc={D:0,P:0,A:0,K:0};DB.stock.forEach(u=>{const f=flOf(u);for(const k in fc)if(f.indexOf(k)>=0)fc[k]++});const fi=$('flagInfo');if(fi)fi.textContent='With DP: '+money(fc.D)+' \u00b7 Page created: '+money(fc.P)+' \u00b7 2FA: '+money(fc.A)+' \u00b7 Cookies: '+money(fc.K)}
-      $('addInfo').textContent=catName(ADDC.ty,ADDC.ge).replace(', ',' \u00b7 ')+(ADDF.dp?' \u00b7 With DP':' \u00b7 Without DP')+(ADDF.pg?' \u00b7 Page':'');
+      $('addInfo').textContent=(ADDU?'Used \u00b7 ':'')+catName(ADDC.ty,ADDC.ge).replace(', ',' \u00b7 ')+(ADDF.dp?' \u00b7 With DP':' \u00b7 Without DP')+(ADDF.pg?' \u00b7 Page':'');
       $('addWarn').classList.toggle('hidden',!TAGS_OLD); try{cnt()}catch(e){}
       $('selInfo').textContent=money(CT.sel)+' IDs available'+(selActive(SEL)?' in this selection':''); try{updTot()}catch(e){}
       {
@@ -1786,32 +1816,32 @@
       $('addErr').textContent='';
       const ty=ADDC.ty||'X', ge=ADDC.ge||'X', code=ty+ge;   // category chosen with the option chips
       ADDC.ty=ty; ADDC.ge=ge;
-      const flags=addFlags(), fields=addFields(), pass=!ADDS.p?$('addPass').value.trim():'', hadPass=ADDS.p||!!pass;
+      const used=!!ADDU, flags=addFlags(), fields=addFields(), pass=!ADDS.p?$('addPass').value.trim():'', hadPass=ADDS.p||!!pass;
       $('addBtn').disabled=true;
-      const r=await run({action:'add',text:$('addTxt').value,cat:code,fields,pass,flags,bad:$('addBad').checked,supplier:$('addSup').value.trim()},'addErr');
+      const r=await run({action:'add',used,text:$('addTxt').value,cat:code,fields,pass,flags,bad:$('addBad').checked,supplier:$('addSup').value.trim()},'addErr');
       if(r){
         $('addTxt').value=''; $('addPass').value=''; cnt(); renderStats(r.stats);
         const ids=r.uids||[], pending=Q.length>0, sk=r.skip||{stock:0,sold:0,bad:0};
-        const miss=(!pending&&code!=='XX')?ids.filter(u=>catOf(u)!==code).length:0;
+        const miss=(!pending&&!used&&code!=='XX')?ids.filter(u=>catOf(u)!==code).length:0;
         const L=[];
         L.push('Category: <b>'+esc(catName(ty,ge))+'</b> (Batch in sheet: <b>'+(code==='XX'?'blank':code)+'</b>)');
-        L.push('New IDs added: <b>'+money(r.added)+'</b> at the <b>bottom</b> of the stock (first pasted = upper, last pasted = freshest)');
+        L.push('New IDs added: <b>'+money(r.added)+'</b> at the <b>bottom</b> of the '+(used?'<b>Used</b> ':'')+'stock (first pasted = upper, last pasted = freshest)');
         if(flags)L.push('Marked: <b>'+(flags.indexOf('D')>=0?'DP':'')+(flags.length>1?' + ':'')+(flags.indexOf('P')>=0?'Page created':'')+'</b>');
         {const n2=ids.filter(u=>flOf(u).indexOf('A')>=0).length,nk=ids.filter(u=>flOf(u).indexOf('K')>=0).length;if(n2)L.push('2FA saved on <b>'+money(n2)+'</b> IDs');if(nk)L.push('Cookies saved on <b>'+money(nk)+'</b> IDs')}
         if(r.moved)L.push('Category / password updated on IDs already in stock: <b>'+money(r.moved)+'</b>');
         if(sk.stock)L.push('Skipped, already in stock: <b>'+money(sk.stock)+'</b>');
         if(sk.sold)L.push('Skipped, already sold: <b>'+money(sk.sold)+'</b> (use the Returns tab to take them back)');
         if(sk.bad)L.push('Skipped, marked Bad: <b>'+money(sk.bad)+'</b> (tick "re-add Bad IDs" to add them)');
-        L.push('Now in this category: <b>'+money(CATS[code]||0)+'</b> IDs');
-        L.push('Total stock: <b>'+money(r.stats.available)+'</b> IDs');
-        const wp=ids.filter(u=>pwOf(u)), dp=new Set(wp.map(pwOf));
+        if(!used)L.push('Now in this category: <b>'+money(CATS[code]||0)+'</b> IDs');
+        L.push(used?'Used stock now: <b>'+money(r.ustats?r.ustats.available:0)+'</b> IDs':'Total stock: <b>'+money(r.stats.available)+'</b> IDs');
+        const wp=used?[]:ids.filter(u=>pwOf(u)), dp=new Set(wp.map(pwOf));
         if(wp.length)L.push('Passwords saved on <b>'+money(wp.length)+'</b> IDs ('+dp.size+' different)');
-        else if(hadPass&&!pending)L.push('<span style="color:var(--warn)">No passwords were saved.</span>');
+        else if(hadPass&&!pending&&!used)L.push('<span style="color:var(--warn)">No passwords were saved.</span>');
         if(pending)L.push('<span style="color:var(--warn)">No internet. The IDs will reach the sheet after the next sync.</span>');
         if(miss)L.push('<span style="color:var(--bad)"><b>Warning:</b> the category of '+miss+' IDs was not saved in the sheet. Deploy the latest Code.gs (Manage deployments, Edit, New version).</span>');
-        const pmiss=(!pending&&!ADDS.p&&pass)?ids.filter(u=>!(DB.pw&&DB.pw[u])).length:0;
+        const pmiss=(!pending&&!ADDS.p&&pass&&!used)?ids.filter(u=>!(DB.pw&&DB.pw[u])).length:0;
         if(pmiss)L.push('<span style="color:var(--bad)"><b>Warning:</b> the password of '+pmiss+' IDs was not saved in the sheet. Deploy the latest Code.gs (Manage deployments, Edit, New version).</span>');
-        $('amT').textContent=(r.added||r.moved)?'Stock added':'No new IDs were added';
+        $('amT').textContent=(r.added||r.moved)?(used?'Used stock added':'Stock added'):'No new IDs were added';
         $('amBody').innerHTML=L.join('<br>');
         showModal('addModal');
       }
@@ -1849,7 +1879,7 @@
     }
     async function loadCust(){
       $('custList').innerHTML='<div class="skel"></div><div class="skel"></div><div class="skel"></div>';
-      const r=await run({action:'customers'}); if(!r){$('custList').innerHTML='<div class="empty">Could not load customers.</div>';return} CUSTL=r.list; drawCust();
+      const r=await run({action:'customers',month:($('cMonth')||{}).value||'',src:CSRC}); if(!r){$('custList').innerHTML='<div class="empty">Could not load customers.</div>';return} CUSTL=r.list; drawCust();
     }
     let CUSTL=[];
     function drawCust(){
@@ -1924,7 +1954,7 @@
 
     /* ===== Passwords: grouped copy helpers ===== */
     const PWP={};
-    const pwOf=u=>(DB&&DB.pw&&DB.pw[u])||'';
+    const pwOf=u=>(DB&&DB.pw&&DB.pw[u])||UP[u]||'';
     function pwGroups(uids){const m=new Map();uids.forEach(u=>{const p=pwOf(u);if(!m.has(p))m.set(p,[]);m.get(p).push(u)});return Array.from(m,([pw,ids])=>({pw,ids}))}
     const copyIdsOnly=a=>copyText(a.join('\n'));
     function copyPassOnly(a){const g=pwGroups(a).filter(x=>x.pw);copyText(g.length===1&&g[0].ids.length===a.length?g[0].pw:a.map(pwOf).join('\n'))}
@@ -1984,16 +2014,16 @@
       if(!ids.length){$('retErr').textContent='Paste at least one UID';return}
       if(!(await ask(RETM==='return'?'Return '+ids.length+' ID(s) to stock? They will be removed from the customers\' orders.':'Replace '+ids.length+' ID(s)? Each one is marked Bad and a new ID is given.',{title:RETM==='return'?'Return IDs?':'Replace IDs?',ok:RETM==='return'?'Return':'Replace',danger:true})))return;
       $('retBtn').disabled=true;
-      const r=await run({action:RETM==='return'?'returns':'replacemany',uids:ids},'retErr');
+      const r=await run({action:RETM==='return'?(RETSRC==='used'?'usedreturn':'returns'):(RETSRC==='used'?'usedreplace':'replacemany'),uids:ids},'retErr');
       $('retBtn').disabled=false; if(!r)return;
-      renderStats(r.stats); $('retTxt').value=''; cntRet();
+      if(r.pw)Object.assign(UP,r.pw);if(r.fl)Object.assign(UF,r.fl);renderStats(r.stats); $('retTxt').value=''; cntRet(); if(r.ustats)try{uStatsDraw(r.ustats)}catch(e){}
       const miss=r.missing||[], cut=a=>a.slice(0,5).join(', ')+(a.length>5?' and '+(a.length-5)+' more':'');
       if(RETM==='return'){
         const by={}; (r.done||[]).forEach(x=>{const k=x.customer+' (Order #'+x.order+')';by[k]=(by[k]||0)+1});
-        const L=[]; L.push('<b>'+money((r.done||[]).length)+'</b> IDs are back in stock');
+        const L=[]; L.push('<b>'+money((r.done||[]).length)+'</b> IDs are back in '+(RETSRC==='used'?'Used ':'')+'stock');
         Object.keys(by).forEach(k=>L.push(esc(k)+': <b>'+by[k]+'</b>'));
         if(miss.length)L.push('<span style="color:var(--warn)">Not found in Sold (never sold, or already returned): <b>'+miss.length+'</b><br>'+esc(cut(miss))+'</span>');
-        L.push('Total stock now: <b>'+money(r.stats.available)+'</b> IDs');
+        L.push(RETSRC==='used'&&r.ustats?'Used stock now: <b>'+money(r.ustats.available)+'</b> IDs':'Total stock now: <b>'+money(r.stats.available)+'</b> IDs');
         $('amT').textContent=(r.done||[]).length?'IDs returned to stock':'Nothing was returned';
         $('amBody').innerHTML=L.join('<br>'); showModal('addModal'); $('retRes').classList.add('hidden');
       }else{
@@ -2425,11 +2455,11 @@
     }
     async function usedLoad(){
       var a=await run({action:'usedstats'}); if(a)uStatsDraw(a.ustats);
-      var r=await run({action:'usedorders'}); if(!r)return; UL=r.orders; uDraw();
+      var r=await run({action:'usedorders',month:($('uMonth')||{}).value||''}); if(!r)return; UL=r.orders; uDraw();
     }
     async function usedSell(){
       $('uSellErr').textContent=''; var customer=$('uCust').value.trim(), b=$('uSellBtn'); b.disabled=true;
-      var r=await run({action:'usedsell',customer:customer,qty:$('uQty').value,rate:$('uRate').value,mode:UM},'uSellErr');
+      var r=await run(Object.assign({action:'usedsell',customer:customer,qty:$('uQty').value,rate:$('uRate').value,mode:UM},USEL),'uSellErr');
       b.disabled=false; if(!r)return;
       $('uResT').textContent=r.lines.length+' used IDs for '+customer+' (Order #'+r.order+(r.amount?', '+money(r.amount):'')+')';
       $('uOut').textContent=r.lines.join('\n'); $('uRes').classList.remove('hidden');
@@ -2662,6 +2692,303 @@
       var r=await run({action:'markbad',uids:a}); if(!r)return;
       var n=r.removed+r.removedUsed; toast(n+' moved to Bad'+(a.length>n?', '+(a.length-n)+' were not in stock':'')); renderStats(r.stats);
     }
+</script>
+<script>
+/* ===== v16: Used IDs work exactly like main IDs (IDs / passwords / 2FA / cookies copy, same Add form) ===== */
+function uPrep(h){
+  var uids=[];(h.lines||[]).forEach(function(ln,i){var k=ln.indexOf('|'),u=(k<0?ln:ln.slice(0,k)).trim(),p=k<0?'':ln.slice(k+1);if(!u)return;uids.push(u);if(p)UP[u]=p;var f=(h.fl||[])[i];if(f)UF[u]=f});
+  h.uids=uids;return h;
+}
+async function usedLoad(){
+  var a=await run({action:'usedstats'}); if(a)uStatsDraw(a.ustats);
+  var r=await run({action:'usedorders',month:($('uMonth')||{}).value||''}); if(!r)return; UL=r.orders.map(uPrep); uDraw();
+}
+function uRow(i){var h=UL[i];return{order:h.order,date:h.date,customer:h.customer,qty:h.uids.length,rate:h.rate,amount:h.amount,uids:h.uids,mode:'Normal',status:h.status,used:true}}
+async function usedSell(){
+  $('uSellErr').textContent=''; var customer=$('uCust').value.trim(), b=$('uSellBtn'); b.disabled=true;
+  var r=await run(Object.assign({action:'usedsell',customer:customer,qty:$('uQty').value,rate:$('uRate').value,mode:UM},USEL),'uSellErr');
+  b.disabled=false; if(!r)return;
+  Object.assign(UP,r.pw||{}); Object.assign(UF,r.fl||{}); Object.assign(XC,r.x||{});
+  LASTIDS=r.uids.slice(); LAST=LASTIDS.map(fmt); LASTNAME=customer; LASTMISS=[];
+  $('pwBar').classList.add('hidden');
+  $('resTitle').textContent=r.uids.length+' used IDs for '+customer+(r.amount?' ('+money(r.amount)+')':'')+', Order #'+r.order;
+  $('resMeta').innerHTML=kv('Customer',esc(customer))+kv('Order','#'+r.order)+kv('Quantity',money(r.uids.length)+' IDs')+kv('Total',r.amount?money(r.amount):'-')+kv('Which IDs',UM==='fresh'?'Fresh (newest)':'Normal (oldest first)')+kv('Stock','Used stock');
+  $('uids').textContent=LAST.join('\n'); drawResPw(); showModal('resModal'); $('lastBtn').classList.remove('hidden');
+  uStatsDraw(r.ustats); $('uCust').value=''; $('uQty').value=''; usedLoad();
+}
+async function uCopy(i){var u=UL[i].uids;await ensureX(u);copyText(lines(u))}
+async function uSave(i){var u=UL[i].uids;await ensureX(u);saveTxt(lines(u),UL[i].customer+'_used'+UL[i].order)}
+async function uShare(i){var u=UL[i].uids;await ensureX(u);shareText(lines(u))}
+function uView(i){openOrder(uRow(i))}
+async function uUndo(o,fromModal){
+  if(!(await ask('Undo used order #'+o+'? Its IDs go back to the Used stock.',{title:'Undo order?',ok:'Undo order',danger:true})))return;
+  var r=await run({action:'usedundo',order:o}); if(r){toast('Order #'+o+' undone');if(fromModal)closeModal();usedLoad()}
+}
+function odUndoBtn(){if(OD&&OD.used)uUndo(OD.order,true);else undo(OD.order,true)}
+function uDraw(){
+  var box=$('uList'), q=($('uQ')?$('uQ').value:'').trim().toLowerCase(), rows=[];
+  UL.forEach(function(h,i){if(!q||String(h.customer).toLowerCase().indexOf(q)>=0)rows.push([h,i])});
+  if(!rows.length){box.innerHTML='<div class="empty">'+(UL.length?'No order matches.':'No used orders yet.')+'</div>';return}
+  box.innerHTML=rows.map(function(p){var h=p[0],i=p[1];return '<div class="h-item'+(h.status==='Undone'?' undone':'')+'"><div class="who clk" onclick="uView('+i+')"><b>'+esc(h.customer)+' <span class="tag">Used</span>'+dpTag(h.uids)+'</b><span>Order #'+h.order+', '+esc(h.date)+(h.amount?', '+money(h.amount):'')+(h.status==='Undone'?', undone':'')+'</span></div><span class="qty">'+h.qty+'</span><button class="btn sm" onclick="uView('+i+')">'+ic('eye')+'View</button><button class="btn sm ghost" onclick="uCopy('+i+')">'+ic('copy')+'Copy</button><button class="btn sm ghost" onclick="uSave('+i+')">'+ic('down')+'.txt</button><button class="btn sm ghost" onclick="uShare('+i+')">'+ic('share')+'Share</button>'+(h.status==='Undone'?'':'<button class="btn sm ghost" onclick="uUndo('+h.order+')">'+ic('undo')+'Undo</button>')+'</div>'}).join('');
+}
+(function(){var o=window.openOrder;window.openOrder=async function(a,b){await o(a,b);var _g=document.querySelector('#odRetBox .btn.ghost'),_p=document.querySelector('#odRetBox .btn:not(.ghost)');if(_g)_g.style.display=(a&&a.used)?'none':'';if(_p)_p.textContent=(a&&a.used)?'Return to Used stock':'Return to stock'}})();
+</script>
+<script>
+/* ===== v16: Used sell filters (Names type, Gender, DP, Page, 2FA, Cookies) same as main Sell ===== */
+var USEL={ty:'',ge:'',dp:'',pg:'',fa:'',fk:''}, UG={};
+function uMatch(key,s){var p=key.split('.'),c=p[0]||'XX',f=p[1]||'';if(s.ty&&c[0]!==s.ty)return false;if(s.ge&&c[1]!==s.ge)return false;var M={dp:'D',pg:'P',fa:'A',fk:'K'};for(var k in M){var v=s[k],h=f.indexOf(M[k])>=0;if((v==='y'&&!h)||(v==='n'&&h))return false}return true}
+function uCount(s){var n=0;for(var k in UG)if(uMatch(k,s))n+=UG[k];return n}
+function uSelSet(f,v){USEL[f]=v;drawUsedSel()}
+function drawUsedSel(){
+  var box=$('uSel'); if(!box)return;
+  var none={ty:'',ge:'',dp:'',pg:'',fa:'',fk:''}, yn=[['','Any'],['y','With'],['n','Without']];
+  var defs=[['ty','Names type',[['','Any']].concat(TYPES)],['ge','Gender',[['','Any']].concat(GENS)],['dp','Profile photo (DP)',[['','All'],['y','With DP'],['n','Without DP']]],['pg','Page',yn],['fa','2FA',yn],['fk','Cookies',yn]];
+  var h='';
+  defs.forEach(function(d){
+    var f=d[0], opts=d[2].filter(function(o){if(o[0]===''||o[0]===USEL[f])return true;var t=Object.assign({},none);t[f]=o[0];return uCount(t)>0});
+    if(opts.length<3&&!USEL[f])return;
+    h+='<div class="field"><label>'+d[1]+'</label><div class="opts">'+opts.map(function(o){var t=Object.assign({},USEL);t[f]=o[0];var n=uCount(t);return '<button type="button" class="opt'+(o[0]===USEL[f]?' on':'')+(n===0?' zero':'')+'" onclick="uSelSet(\''+f+'\',\''+o[0]+'\')">'+o[1]+'<small>'+money(n)+'</small></button>'}).join('')+'</div></div>';
+  });
+  box.innerHTML=h?'<div class="cmp">'+h+'</div>':'';
+  var act=false;for(var k in USEL)if(USEL[k])act=true;
+  var i=$('uSelInfo'); if(i)i.textContent=money(uCount(USEL))+' used IDs available'+(act?' in this selection':'');
+}
+(function(){var o=uStatsDraw;uStatsDraw=function(s){o(s);if(s&&s.groups){UG=s.groups;drawUsedSel()}}})();
+</script>
+<style>
+/* ===== v17: compact Settings (collapsible cards) ===== */
+[data-tab=sec].stack{gap:10px}
+.setsum{grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+.setsum>div{padding:8px 10px;border-radius:12px}
+.setsum span{font-size:10px}
+.setsum b{font-size:13px;margin-top:1px}
+@media(max-width:560px){.setsum{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.setsec{margin:6px 4px -4px;font-size:10.5px}
+.setcard .sethead{padding:12px 14px 0;gap:10px;align-items:center}
+.setcard .seticon{width:34px;height:34px;border-radius:10px;box-shadow:none}
+.setcard .seticon .ic{width:17px;height:17px}
+.setcard .sethead h3{font-size:14.5px}
+.setcard .sethead .sub{font-size:11.5px;margin:1px 0 0;line-height:1.35}
+.setcard .setbody{padding:10px 14px 14px}
+.setcard .swlist{padding-top:4px}
+.setcard .swrow{padding:9px 0;gap:12px}
+.setcard .swrow b{font-size:13.5px}
+.setcard .swrow small{font-size:11.5px;margin-top:1px}
+.setcard .field{margin-bottom:8px}
+.setcard .hint{margin:-2px 0 10px;font-size:11.5px}
+.setcard .btn{padding:10px 14px;font-size:13.5px}
+.setcard .sg button{padding:6px 8px;font-size:12px}
+.setcard.cz .sethead{cursor:pointer;position:relative;padding:12px 40px 12px 14px;-webkit-user-select:none;user-select:none}
+.setcard.cz .sethead::after{content:"";position:absolute;right:16px;top:50%;width:7px;height:7px;border-right:2px solid var(--muted);border-bottom:2px solid var(--muted);transform:translateY(-75%) rotate(-135deg);transition:transform .2s}
+.setcard.cz.shut .sethead::after{transform:translateY(-75%) rotate(45deg)}
+.setcard.cz:not(.shut) .sethead{padding-bottom:0}
+.setcard.cz.shut .setbody,.setcard.cz.shut .sethead .sub{display:none}
+.setcard.cz .sethead:focus-visible{outline:2px solid var(--brand);outline-offset:-2px;border-radius:14px}
+.mrow{display:flex;gap:8px;align-items:flex-end;margin:0 0 10px}
+.mrow .field{margin:0;flex:1;max-width:220px}
+#monthCard tr.clk:hover td{background:var(--brand-soft)}
+#monthCard .cgrid th,#monthCard .cgrid td{white-space:nowrap}
+</style>
+<script>
+/* ===== v17: monthly data (Orders, Customers, Used orders, Money), Used dashboard, compact Settings ===== */
+function monthRange(s){var p=String(s).split('-');return [new Date(+p[0],+p[1]-1,1).getTime(),new Date(+p[0],+p[1],1).getTime()]}
+function ordMonth(v){
+  if(!v){$('fFrom').value='';$('fTo').value='';loadHistory();return}
+  var p=v.split('-'),last=new Date(+p[0],+p[1],0).getDate();
+  $('fFrom').value=v+'-01';$('fTo').value=v+'-'+(last<10?'0':'')+last;loadHistory();
+}
+(function(){var o=ordRange;ordRange=function(k){var m=$('fMonth');if(m)m.value='';o(k)}})();
+function monthGo(m){showTab('orders');$('fMonth').value=m;ordMonth(m)}
+
+/* --- Used dashboard (same as the Sell dashboard) --- */
+function uDashDraw(s){
+  if(!s)return;
+  var set=function(i,v){var e=$(i);if(e)e.textContent=money(v||0)};
+  var tot=(s.available||0)+(s.sold||0), pc=tot?Math.round((s.available||0)/tot*100):0;
+  set('uAvH',s.available);set('uTotH',tot);set('uDToday',s.today);set('uDMonth',s.month);set('uDSold',s.sold);
+  set('uEToday',s.earnToday);set('uEMonth',s.earnMonth);set('uEAll',s.earn);
+  var k=$('uKMain'); if(k)k.classList.toggle('low',(s.available||0)<LOW);
+  var g=$('uGauge'); if(g){g.style.setProperty('--pc',pc);$('uGaugePc').textContent=pc+'%'}
+  var b=$('uHeroBar'); if(b)b.style.width=pc+'%';
+  if(s.last7){var mx=Math.max.apply(null,s.last7.map(function(x){return x.n}).concat(1));
+    $('uChart').innerHTML=s.last7.map(function(x){return '<div class="bar"><em>'+x.n+'</em><i style="height:'+Math.round(x.n/mx*110)+'px"></i>'+x.l+'</div>'}).join('')}
+  if(s.groups){
+    var cD={},cN={},nD=0,nN=0;
+    Object.keys(s.groups).forEach(function(k){var p=k.split('.'),c=p[0]||'XX',f=p[1]||'',n=s.groups[k];if(f.indexOf('D')>=0){cD[c]=(cD[c]||0)+n;nD+=n}else{cN[c]=(cN[c]||0)+n;nN+=n}});
+    var grid=function(c){return '<table class="cgrid"><tr><th></th>'+GENS.map(function(g){return '<th>'+g[1]+'</th>'}).join('')+'<th>Total</th></tr>'+TYPES.map(function(t){return '<tr><td>'+t[1]+'</td>'+GENS.map(function(g){var n=c[t[0]+g[0]]||0;return '<td class="'+(n?'':'z')+'">'+n+'</td>'}).join('')+'<td><b>'+cc(c,t[0],'')+'</b></td></tr>'}).join('')+'<tr><td>All</td>'+GENS.map(function(g){return '<td><b>'+cc(c,'',g[0])+'</b></td>'}).join('')+'<td><b>'+cc(c,'','')+'</b></td></tr></table>'};
+    $('uCgrid').innerHTML=nD?'<div class="cgh dp">With DP <span>'+money(nD)+'</span></div>'+grid(cD)+'<div class="cgh">Without DP <span>'+money(nN)+'</span></div>'+grid(cN):grid(cN);
+  }
+}
+(function(){var o=uStatsDraw;uStatsDraw=function(s){o(s);uDashDraw(s)}})();
+
+/* --- Monthly report in Money --- */
+var MO=[];
+async function loadMonths(){
+  var r=await run({action:'months'}); if(!r)return; MO=r.list||[];
+  var old=$('monthCard'); if(old)old.remove();
+  var box=$('moneyBox'); if(!box||!MO.length)return;
+  var rows=MO.map(function(m){return '<tr class="clk" onclick="monthGo(\''+m.month+'\')"><td>'+esc(m.label)+'</td><td>'+money(m.ids)+'</td><td>'+money(m.earn)+'</td><td>'+money(m.uids)+'</td><td>'+money(m.uearn)+'</td><td><b style="color:'+(m.profit>=0?'var(--ok)':'var(--bad)')+'">'+money(m.profit)+'</b></td></tr>'}).join('');
+  var sec=document.createElement('section'); sec.className='card'; sec.id='monthCard';
+  sec.innerHTML='<h3>Monthly report</h3><p class="sub">Every month on its own: main IDs, used IDs, earned and profit. Tap a month to open its orders.</p><div style="overflow-x:auto"><table class="cgrid"><tr><th></th><th>IDs</th><th>Earned</th><th>Used IDs</th><th>Used earned</th><th>Profit</th></tr>'+rows+'</table></div><div class="acts" style="margin-top:12px"><button class="btn sm ghost" onclick="monthsCsv()">'+ic('down')+'CSV</button></div>';
+  box.insertBefore(sec,box.children[1]||null);
+}
+function monthsCsv(){
+  var q=function(v){return '"'+String(v==null?'':v).replace(/"/g,'""')+'"'};
+  saveFile('monthly_report.csv','\ufeff'+['Month,Orders,Customers,IDs sold,Earned,Used orders,Used IDs sold,Used earned,Profit,Udhaar given,Payments received'].concat(MO.map(function(m){return [m.label,m.orders,m.customers,m.ids,m.earn,m.uorders,m.uids,m.uearn,m.profit,m.due,m.paid].map(q).join(',')})).join('\n'),'text/csv');
+}
+(function(){var o=moneyDraw;moneyDraw=function(){o();loadMonths()}})();
+
+/* --- Settings: collapsible cards (Security and App updates stay open) --- */
+(function(){
+  document.querySelectorAll('[data-tab=sec] .setcard').forEach(function(c){
+    var h=c.querySelector('.sethead'); if(!h||c.__cz)return; c.__cz=1; c.classList.add('cz');
+    if(c.id!=='secCard'&&c.id!=='updCard')c.classList.add('shut');
+    h.setAttribute('role','button');h.setAttribute('tabindex','0');h.setAttribute('aria-expanded',c.classList.contains('shut')?'false':'true');
+    var tg=function(){c.classList.toggle('shut');h.setAttribute('aria-expanded',c.classList.contains('shut')?'false':'true')};
+    h.addEventListener('click',tg);
+    h.addEventListener('keydown',function(e){if(e.key==='Enter'||e.key===' '){e.preventDefault();tg()}});
+  });
+})();
+</script>
+<script>
+/* ===== v18: Used IDs have the same features as Sell (names, rate, same-again, chips, last IDs, filters, return, replace, search) ===== */
+var ULAST=null, UNAMES=[], UAUTO='', CSRC='main', RETSRC='main';
+function uNameList(){var seen={},out=[],add=function(n){n=String(n||'').trim();var k=n.toLowerCase();if(n&&!seen[k]){seen[k]=1;out.push(n)}};UL.forEach(function(x){add(x.customer)});allNames().forEach(add);return out}
+function uLastOrder(n){n=String(n||'').trim().toLowerCase();if(!n)return null;for(var i=0;i<UL.length;i++){var x=UL[i];if(x.status!=='Undone'&&String(x.customer).trim().toLowerCase()===n)return x}return null}
+function uFillRate(){var b=uLastOrder($('uCust').value),r=$('uRate');if(b&&Number(b.rate)>0&&(r.value===''||r.value===UAUTO)){r.value=b.rate;UAUTO=String(b.rate);uUpdTot()}}
+function uRepHint(){
+  var el=$('uRepHint');if(!el)return;var b=uLastOrder($('uCust').value);
+  if(!b){el.classList.add('hidden');return}
+  el.classList.remove('hidden');
+  el.innerHTML='<span>Last used order: <b>'+money(b.qty)+' IDs</b>'+(Number(b.rate)?' at <b>'+money(b.rate)+'</b>':'')+', '+ago(b.ts)+'</span><button type="button" class="mini" onclick="uRepeat()">Same again</button>';
+  el.__q=b.qty;el.__r=b.rate;
+}
+function uRepeat(){var el=$('uRepHint');if(!el||el.__q==null)return;$('uQty').value=el.__q;if(Number(el.__r)){$('uRate').value=el.__r;UAUTO=String(el.__r)}uUpdTot();$('uQty').focus()}
+function uDrawNames(){
+  var dd=$('uNameDd');if(!dd)return;
+  try{uFillRate()}catch(x){}try{uRepHint()}catch(x){}
+  var q=($('uCust').value||'').trim().toLowerCase();
+  if(!q||document.activeElement!==$('uCust')){UNAMES=[];dd.classList.add('hidden');return}
+  var st=[],has=[];uNameList().forEach(function(n){var l=n.toLowerCase();if(l===q)return;if(l.indexOf(q)===0)st.push(n);else if(l.split(/\s+/).some(function(w){return w.indexOf(q)===0}))has.push(n)});
+  UNAMES=st.concat(has).slice(0,30);
+  if(!UNAMES.length){dd.classList.add('hidden');return}
+  dd.innerHTML=UNAMES.map(function(n,i){return '<button type="button" class="ddi" role="option" onmousedown="event.preventDefault()" onclick="uPickName('+i+')">'+esc(n)+'</button>'}).join('');
+  dd.scrollTop=0;dd.classList.remove('hidden');
+}
+function uHideDd(){var d=$('uNameDd');if(d)setTimeout(function(){d.classList.add('hidden')},120)}
+function uPickName(i){$('uCust').value=UNAMES[i]||'';UNAMES=[];$('uNameDd').classList.add('hidden');try{uFillRate()}catch(x){}try{uRepHint()}catch(x){}$('uQty').focus()}
+function uUpdTot(){
+  var q=Number($('uQty').value),r=Number($('uRate').value);$('uTot').textContent=(q&&r)?'Total '+money(q*r):'';
+  var el=$('uSumLine');if(!el)return;var av=uCount(USEL);
+  document.querySelectorAll('[data-uq]').forEach(function(b){b.classList.toggle('on',Number(b.dataset.uq)===q)});
+  el.className='sumline'+(q>av?' bad':'');
+  el.textContent=q?(q>av?'Only '+money(av)+' available in this selection':money(q)+' used IDs \u00b7 '+(UM==='fresh'?'Fresh':'Oldest first')):'';
+  try{localStorage.setItem('uvusell',JSON.stringify({m:UM,r:$('uRate').value}))}catch(e){}
+}
+function uSetQty(n){$('uQty').value=n<0?uCount(USEL):n;uUpdTot()}
+(function(){var o=drawUsedSel;drawUsedSel=function(){o();uUpdTot()}})();
+(function(){var o=uSetMode;uSetMode=function(m){o(m);uUpdTot()}})();
+function uRenderRes(){
+  var L=ULAST;if(!L)return;
+  LASTIDS=L.uids.slice();LAST=LASTIDS.map(fmt);LASTNAME=L.customer;LASTMISS=[];
+  $('pwBar').classList.add('hidden');
+  var s=JSON.parse(L.sel||'{}');
+  $('resTitle').textContent=L.uids.length+' used IDs for '+L.customer+(selActive(s)?' ['+selFull(s)+']':'')+(L.amount?' ('+money(L.amount)+')':'')+', Order #'+L.order;
+  $('resMeta').innerHTML=kv('Customer',esc(L.customer))+kv('Order','#'+L.order)+kv('Quantity',money(L.uids.length)+' IDs')+kv('Total',L.amount?money(L.amount):'-')+kv('Which IDs',L.mode==='fresh'?'Fresh (newest)':'Normal (oldest first)')+kv('Category',selActive(s)?esc(selFull(s)):'Any')+kv('Stock','Used stock');
+  $('uids').textContent=LAST.join('\n');drawResPw();showModal('resModal');
+}
+function uShowLast(){uRenderRes()}
+async function usedSell(){
+  var customer=$('uCust').value.trim(),c0=customer.toLowerCase(),q0=Number($('uQty').value);
+  if(c0&&q0&&UL.some(function(x){return x.status!=='Undone'&&String(x.customer).trim().toLowerCase()===c0&&Number(x.qty)===q0&&Date.now()-Number(x.ts||0)<120000})&&!(await ask('The same used order ('+q0+' IDs) was just given to this customer. Give again?',{title:'Same order again?',ok:'Give again'})))return;
+  $('uSellErr').textContent='';var b=$('uSellBtn');b.disabled=true;b.classList.add('loading');b.innerHTML='<span class="bspin"></span><span>Getting your IDs\u2026</span>';
+  var r=await run(Object.assign({action:'usedsell',customer:customer,qty:$('uQty').value,rate:$('uRate').value,mode:UM},USEL),'uSellErr');
+  b.disabled=false;b.classList.remove('loading');b.textContent='Get used IDs';
+  if(!r)return;
+  saveName(customer);
+  Object.assign(UP,r.pw||{});Object.assign(UF,r.fl||{});Object.assign(XC,r.x||{});
+  ULAST={uids:r.uids.slice(),customer:customer,order:r.order,amount:r.amount,mode:UM,sel:JSON.stringify(USEL)};
+  uRenderRes();$('lastBtn').classList.add('hidden');$('uLastBtn').classList.remove('hidden');
+  uStatsDraw(r.ustats);$('uCust').value='';$('uQty').value='';uUpdTot();usedLoad();
+  if(r.ustats&&r.ustats.available<LOW)toast('Low used stock: only '+r.ustats.available+' IDs left');
+}
+['uQty','uRate'].forEach(function(i){$(i).addEventListener('keydown',function(e){if(e.key==='Enter'){e.preventDefault();usedSell()}})});
+(function(){var s=window.showTab;window.showTab=function(t){s(t);if(t==='used'){try{var o=JSON.parse(localStorage.getItem('uvusell')||'{}');if(o.m)uSetMode(o.m);if(o.r&&!$('uRate').value)$('uRate').value=o.r}catch(e){}uUpdTot()}}})();
+
+/* --- Used orders: date range, quick chips, summary, CSV --- */
+function uFiltered(){
+  var q=($('uQ').value||'').trim().toLowerCase(),f=$('uFrom').value?new Date($('uFrom').value+'T00:00:00').getTime():0,t=$('uTo').value?new Date($('uTo').value+'T23:59:59').getTime():Infinity,rows=[];
+  UL.forEach(function(h,i){var ts=Number(h.ts)||0;if(q&&String(h.customer).toLowerCase().indexOf(q)<0)return;if(f&&ts<f)return;if(ts>t)return;rows.push([h,i])});
+  return rows;
+}
+function uDraw(){
+  var box=$('uList'),rows=uFiltered(),ok=rows.filter(function(p){return p[0].status!=='Undone'}),n=0,a=0;
+  ok.forEach(function(p){n+=Number(p[0].qty)||0;a+=Number(p[0].amount)||0});
+  $('uSum').textContent=ok.length?money(ok.length)+' orders, '+money(n)+' IDs'+(a?', earned '+money(a):''):'';
+  if(!rows.length){box.innerHTML='<div class="empty">'+(UL.length?'No order matches.':'No used orders yet.')+'</div>';return}
+  box.innerHTML=rows.map(function(p){var h=p[0],i=p[1];return '<div class="h-item'+(h.status==='Undone'?' undone':'')+'"><div class="who clk" onclick="uView('+i+')"><b>'+esc(h.customer)+' <span class="tag">Used</span>'+dpTag(h.uids)+'</b><span>Order #'+h.order+', '+esc(h.date)+(h.amount?', '+money(h.amount):'')+(h.status==='Undone'?', undone':'')+'</span></div><span class="qty">'+h.qty+'</span><button class="btn sm" onclick="uView('+i+')">'+ic('eye')+'View</button><button class="btn sm ghost" onclick="uCopy('+i+')">'+ic('copy')+'Copy</button><button class="btn sm ghost" onclick="uSave('+i+')">'+ic('down')+'.txt</button><button class="btn sm ghost" onclick="uShare('+i+')">'+ic('share')+'Share</button>'+(h.status==='Undone'?'':'<button class="btn sm ghost" onclick="uUndo('+h.order+')">'+ic('undo')+'Undo</button>')+'</div>'}).join('');
+}
+function uRange(k){
+  var d2=function(d){return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')},t=new Date(),y=new Date(t);y.setDate(y.getDate()-1);
+  var f='',to='';
+  if(k==='today'){f=to=d2(t)}else if(k==='yday'){f=to=d2(y)}else if(k==='week'){var w=new Date(t);w.setDate(w.getDate()-6);f=d2(w);to=d2(t)}else if(k==='month'){f=d2(new Date(t.getFullYear(),t.getMonth(),1));to=d2(t)}
+  $('uFrom').value=f;$('uTo').value=to;if(k==='all'){$('uQ').value=''}uDraw();
+}
+function uCsv(){
+  var rows=uFiltered();if(!rows.length){toast('No used orders to export');return}
+  var q=function(v){return '"'+String(v==null?'':v).replace(/"/g,'""')+'"'},lite=function(u){return UP[u]?u+'|'+UP[u]:u};
+  saveFile('used-orders.csv','\ufeff'+['Order,Date,Customer,Qty,Rate,Amount,Status,UIDs'].concat(rows.map(function(p){var h=p[0];return [h.order,h.date,h.customer,h.qty,h.rate,h.amount,h.status,h.uids.map(lite).join(' ')].map(q).join(',')})).join('\n'),'text/csv');
+}
+
+/* --- Return some IDs from a used order --- */
+(function(){var o=odRetGo;odRetGo=async function(toUsed){
+  if(!(OD&&OD.used))return o(toUsed);
+  var ids=odRetSel();if(!ids.length){toast('Select at least one ID');return}
+  if(!(await ask('Return '+ids.length+' ID(s) to the Used stock? They leave this order and the amount is reduced.',{title:'Return IDs?',ok:'Return',danger:true})))return;
+  var r=await run({action:'usedreturn',uids:ids});if(!r)return;
+  toast((r.done||[]).length+' IDs returned to Used stock');uStatsDraw(r.ustats);closeModal();usedLoad();
+}})();
+
+/* --- Customers: Main / Used / All --- */
+function cSrc(v){CSRC=v;document.querySelectorAll('#cSrc button').forEach(function(b){b.classList.toggle('on',b.dataset.v===v)});loadCust()}
+(function(){var o=custOrders;custOrders=function(n){if(CSRC==='used'){showTab('used');$('uQ').value=n;uDraw();return}o(n)}})();
+
+/* --- Returns & Replace for Used IDs --- */
+function setRetSrc(v){RETSRC=v;document.querySelectorAll('#retSrc button').forEach(function(b){b.classList.toggle('on',b.dataset.v===v)});setRet(RETM)}
+(function(){var o=setRet;setRet=function(m){o(m);if(RETSRC==='used')$('retSub').textContent=m==='return'?'A customer gave used IDs back? Paste them here. They leave the used order and go back to the top of the Used stock. The order amount is reduced.':'Used IDs that do not log in? Paste them here. Each one is marked Bad and the customer gets a new ID from the Used stock (same category first).'}})();
+
+/* --- UID search also finds Used IDs --- */
+async function uViewOrder(o,u){
+  var r=await run({action:'usedorders'});if(!r)return;UL=r.orders.map(uPrep);
+  var h=UL.find(function(x){return String(x.order)===String(o)});if(!h){toast('Order not found');return}
+  openOrder({order:h.order,date:h.date,customer:h.customer,qty:h.uids.length,rate:h.rate,amount:h.amount,uids:h.uids,mode:'Normal',status:h.status,used:true},u);
+}
+async function uReplaceFound(){
+  var uid=$('fUid').value.trim();
+  if(!(await ask('Mark this used ID as bad and give the customer a new one?',{title:'Mark as bad?',ok:'Replace ID',danger:true})))return;
+  var r=await run({action:'usedreplace',uids:[uid]});if(!r)return;
+  Object.assign(UP,r.pw||{});Object.assign(UF,r.fl||{});
+  var d=(r.done||[])[0];if(!d){toast((r.noStock||[]).length?'No used stock left':'Not found in used orders');return}
+  $('fRes').innerHTML='<b>Replaced</b><br>New ID for '+esc(d.customer)+' (Order #'+d.order+'):<div class="uids" id="newU" style="margin-top:8px">'+esc(fmt(d.nu))+'</div><br><button class="btn sm" onclick="copyText($(\'newU\').textContent)">'+ic('copy')+'Copy</button>';
+  uStatsDraw(r.ustats);
+}
+(function(){var o=findUid;findUid=async function(){
+  var uid=$('fUid').value.trim(),box=$('fRes');if(!uid)return o();
+  var r=await run({action:'find',uid:uid});if(!r)return;
+  if(r.where!=='used'&&r.where!=='usold')return o();
+  var h;
+  if(r.where==='used')h='<div class="fhead"><span class="tag ok">In Used stock</span><code>'+esc(uid)+'</code></div>This used ID is available and has not been given to any customer.<br>Password: <b>'+esc(r.pass||'none')+'</b>';
+  else h='<div class="fhead"><span class="tag ok">Sold (Used)</span><code>'+esc(uid)+'</code></div><div class="kv">'+kv('Given to',esc(r.customer))+kv('Date &amp; time',esc(r.date))+kv('Order #',esc(r.order))+kv('Password',esc(r.pass||'none'))+'</div><div class="facts"><button class="btn sm" data-o="'+esc(r.order)+'" data-u="'+esc(uid)+'" onclick="uViewOrder(this.dataset.o,this.dataset.u)">'+ic('orders')+'View full order</button><button class="btn sm ghost" onclick="uReplaceFound()">'+ic('swap')+'Replace this ID</button></div>';
+  box.innerHTML=h;box.classList.remove('hidden');
+}})();
+
+/* --- UID checker: load used stock, honest note about unverified IDs --- */
+async function ckLoadUsed(){
+  var r=await run({action:'usedlist'});if(!r)return;
+  var a=(r.uids||[]).slice(0,2000);if(!a.length){toast('Used stock is empty');return}
+  $('ckTxt').value=a.join('\n');ckCnt();toast(a.length+' used IDs loaded'+((r.uids||[]).length>2000?' (first 2000)':''));
+}
+(function(){var o=ckRun;ckRun=async function(x){await o(x);var nv=CKL.filter(function(y){return y.s==='live'&&y.w==='unver'}).length;if(nv&&!CKERR)$('ckProg').textContent+=' | '+nv+' Live are not verified (no photo and Facebook gave no clear answer)'}})();
 </script>
 </body>
 </html>
