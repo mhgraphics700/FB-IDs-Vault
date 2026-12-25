@@ -8,11 +8,9 @@ Android app (WebView) + Google Apps Script backend for keeping FB IDs in a Googl
    Package name: `com.fbidsvault.app`, version 2.0.
 
 ## Google Sheet backend
-`backend/Code.gs` is the only script file you need. Paste it into Extensions > Apps Script, Deploy > Web app
-(Execute as: Me, Who has access: Anyone), copy the `/exec` link into the app (Settings > Manage Google Sheets).
-If you already use the previous script version 6, you do not have to redeploy for the app to keep working.
-
-If you change `app/src/main/assets/index.html` and also use the web-page version, run `python3 tools/build_backend.py`.
+The Apps Script file (`Code.gs`) is **not stored in this repository** (it holds the default PIN and your sheet link). Keep it privately:
+paste it into Extensions > Apps Script, Deploy > Web app (Execute as: Me, Who has access: Anyone), then put the `/exec` link in
+`DEFAULT_URL` inside `app/src/main/assets/index.html` or add it in the app (Settings > Manage Google Sheets).
 
 ## Icons
 `store/make_icons.py` redraws the old-phone icons; `store/ic_launcher_512.png` is the Play Store icon.
