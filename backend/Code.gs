@@ -6,7 +6,7 @@
 // ====== SETTINGS ======
 const DEFAULT_PIN = '006464'; // Default PIN. If you changed the PIN from the app earlier, run resetPin() once from the editor.
 const LOW_STOCK = 50;         // warn when remaining IDs fall below this
-const VERSION = 20;           // the app checks this number to warn when the sheet script is old
+const VERSION = 21;           // the app checks this number to warn when the sheet script is old
 const MAX_QTY = 1500;         // max IDs per order (a Sheets cell holds 50,000 characters)
 // Telegram (optional): best to set TG_TOKEN and TG_CHAT in Project Settings > Script properties.
 const TG_TOKEN = '';
@@ -499,6 +499,22 @@ function stats_() {
     earnToday: ROLE_ === 'owner' ? eT : 0, earnMonth: ROLE_ === 'owner' ? eM : 0, earnAll: ROLE_ === 'owner' ? eA : 0, role: ROLE_, last7, low: st.length < LOW_STOCK, lowAt: LOW_STOCK, defPin: isDefaultPin_() };
 }
 
+// MIX mode: "mix" = some old IDs (taken from the top) + some fresh IDs (taken from the bottom), listed old first, fresh last.
+// The order's Mode column then holds "Mix:<fresh count>", so Undo / Return / Replace know which IDs are the fresh ones.
+function mixF_(qty, f) { return Math.max(0, Math.min(qty, Math.floor(Number(f) || 0))); }
+function pickMix_(pool, qty, mode, freshN) {   // pool = oldest first
+  if (mode === 'fresh') return pool.slice(pool.length - qty);
+  if (mode === 'mix') { const f = mixF_(qty, freshN); return pool.slice(0, qty - f).concat(f ? pool.slice(pool.length - f) : []); }
+  return pool.slice(0, qty);
+}
+function freshUid_(saleRow, uid) {   // is this ID in the fresh part of that order?
+  const m = String(saleRow[7] || '');
+  if (m === 'Fresh') return true;
+  if (m.indexOf('Mix:') !== 0) return false;
+  const F = Number(m.slice(4)) || 0, ls = String(saleRow[6]).split('\n').map(x => x.trim()), i = ls.indexOf(String(uid).trim());
+  return i >= 0 && i >= ls.length - F;
+}
+const mixOk_ = (q, qty) => q.mode !== 'mix' || (Number.isInteger(Number(q.freshN)) && Number(q.freshN) >= 0 && Number(q.freshN) <= qty);
 // Shared by sell_ and sellOp_. Write order matters: Sold first, Sales second, Stock last.
 // stock_() already hides sold IDs, so a crash part-way never loses an ID.
 function commitSale_(picked, rest, customer, when, rate, fresh, opId) {
@@ -506,7 +522,7 @@ function commitSale_(picked, rest, customer, when, rate, fresh, opId) {
   if (joined.length > 45000) throw new Error('Order too large. Split it into smaller orders.');
   const order = nextOrder_();
   push_('sold', picked.map(r => [String(r[0]).trim(), customer, when, order, String(r[1] || ''), String(r[3] || ''), String(r[4] || '')]));
-  push_('sales', [[order, when, customer, uids.length, rate, rate * uids.length, joined, fresh ? 'Fresh' : 'Normal', 'Active', opId || '', ROLE_]]);
+  push_('sales', [[order, when, customer, uids.length, rate, rate * uids.length, joined, (typeof fresh === 'string' ? fresh : (fresh ? 'Fresh' : 'Normal')), 'Active', opId || '', ROLE_]]);
   rewrite_('stock', rest);
   return { order, uids };
 }
@@ -519,12 +535,13 @@ function sell_(q) {
   if (!Number.isInteger(qty) || qty < 1) return { ok: false, error: 'Enter a valid quantity' };
   if (qty > MAX_QTY) return { ok: false, error: 'Maximum ' + MAX_QTY + ' IDs per order' };
   if (!Number.isFinite(rate) || rate < 0 || rate > 1000000000) return { ok: false, error: 'Rate must be a valid non-negative amount' };
+  if (!mixOk_(q, qty)) return { ok: false, error: 'Fresh count must be between 0 and the quantity' };
   const sl = sel_(q), st = stock_(), pool = st.filter(r => poolMatch_(r, sl));
   if (pool.length < qty) return { ok: false, error: 'Only ' + pool.length + ' IDs left' + (selActive_(sl) ? ' in this selection' : '') + ', ' + qty + ' requested' };
   // Normal = oldest first, Fresh = most recently added (bottom of the list)
-  const picked = fresh ? pool.slice(pool.length - qty) : pool.slice(0, qty);
+  const picked = pickMix_(pool, qty, q.mode, q.freshN);
   const take = new Set(picked.map(r => String(r[0]).trim())), rest = st.filter(r => !take.has(String(r[0]).trim()));
-  const r = commitSale_(picked, rest, customer, new Date(), rate, fresh, '');
+  const r = commitSale_(picked, rest, customer, new Date(), rate, q.mode === 'mix' ? 'Mix:' + mixF_(qty, q.freshN) : fresh, '');
   SpreadsheetApp.flush();
   lowCheck_(st.length, rest.length);
   catLowCheck_(catCounts_(st), catCounts_(rest));
@@ -591,7 +608,9 @@ function undo_(order) {
   // Stock first, then Sold: a crash in between can only create a harmless duplicate, never a lost ID.
   // Fresh orders return to the end (still fresh), normal orders return to the top (still old).
   const cur = stock_();
-  if (sales[i][7] === 'Fresh') rewrite_('stock', cur.concat(back)); else rewrite_('stock', back.concat(cur));
+  if (sales[i][7] === 'Fresh') rewrite_('stock', cur.concat(back));
+  else if (String(sales[i][7]).indexOf('Mix:') === 0) rewrite_('stock', back.filter(r => !freshUid_(sales[i], r[0])).concat(cur, back.filter(r => freshUid_(sales[i], r[0]))));   // old part to the top, fresh part to the bottom
+  else rewrite_('stock', back.concat(cur));
   rewrite_('sold', keep);
   sh_('sales').getRange(i + 2, 9).setValue('Undone');
   return { ok: true, stats: stats_() };
@@ -604,7 +623,7 @@ function replace_(uid) {
   const st = stock_();
   if (!st.length) return { ok: false, error: 'No stock left' };
   const old = so[i], sales = rows_('sales'), k = sales.findIndex(r => String(r[0]) === String(old[3]));
-  const fresh = k >= 0 && sales[k][7] === 'Fresh';          // Fresh order gets a fresh replacement
+  const fresh = k >= 0 && freshUid_(sales[k], uid);          // an ID from the fresh part gets a fresh replacement
   const code = String(old[4] || '').trim() || 'XX';          // same category first, else any
   const oldF = String(old[6] || ''), same = st.filter(r => catOf_(r) === code), sameF = same.filter(r => String(r[4] || '') === oldF), pool = sameF.length ? sameF : (same.length ? same : st);
   const pick = fresh ? pool[pool.length - 1] : pool[0], nu = String(pick[0]).trim();
@@ -687,9 +706,10 @@ function usedSell_(q) {
   if (!Number.isInteger(qty) || qty < 1) return { ok: false, error: 'Enter a valid quantity' };
   if (qty > MAX_QTY) return { ok: false, error: 'Maximum ' + MAX_QTY + ' IDs per order' };
   if (!Number.isFinite(rate) || rate < 0 || rate > 1000000000) return { ok: false, error: 'Rate must be a valid non-negative amount' };
+  if (!mixOk_(q, qty)) return { ok: false, error: 'Fresh count must be between 0 and the quantity' };
   const sl = sel_(q), st = usedStock_(), pool = st.filter(r => poolMatch_(r, sl));
   if (pool.length < qty) return { ok: false, error: 'Only ' + pool.length + ' used IDs left' + (selActive_(sl) ? ' in this selection' : '') + ', ' + qty + ' requested' };
-  const picked = q.mode === 'fresh' ? pool.slice(pool.length - qty) : pool.slice(0, qty);   // Normal = oldest first, Fresh = newest added
+  const picked = pickMix_(pool, qty, q.mode, q.freshN);   // Normal = oldest first, Fresh = newest, Mix = old on top + fresh at the bottom
   const take = new Set(picked.map(r => String(r[0]).trim())), rest = st.filter(r => !take.has(String(r[0]).trim()));
   const uids = picked.map(r => String(r[0]).trim());
   const lines = picked.map(r => { const u = String(r[0]).trim(), p = String(r[3] || ''); return p ? u + '|' + p : u; });
@@ -912,7 +932,7 @@ function returnMany_(arr) {
   const gone = new Set(), top = [], end = [], log = [], done = [], missing = [], perSale = new Map(), now = new Date();
   list.forEach(u => {
     if (!idx.has(u)) { missing.push(u); return; }
-    const i = idx.get(u), r = so[i], k = sIdx.get(String(r[3])), fresh = k !== undefined && sales[k][7] === 'Fresh';
+    const i = idx.get(u), r = so[i], k = sIdx.get(String(r[3])), fresh = k !== undefined && freshUid_(sales[k], u);
     (fresh ? end : top).push([u, String(r[4] || ''), now, String(r[5] || ''), String(r[6] || '')]);
     log.push([u, r[1], r[3], now]);
     done.push({ uid: u, customer: r[1], order: r[3] });
@@ -930,6 +950,8 @@ function returnMany_(arr) {
     sh.getRange(k + 2, 4).setValue(left.length);
     sh.getRange(k + 2, 6).setValue(rate * left.length);
     sh.getRange(k + 2, 7).setValue(left.join('\n'));
+    const mm = String(sales[k][7] || '');
+    if (mm.indexOf('Mix:') === 0) { const fr = Array.from(set).filter(x => freshUid_(sales[k], x)).length; sh.getRange(k + 2, 8).setValue('Mix:' + Math.max(0, (Number(mm.slice(4)) || 0) - fr)); }   // fewer fresh IDs left in the order
     if (!left.length) sh.getRange(k + 2, 9).setValue('Undone');   // whole order came back
   });
   return { ok: true, done, missing, stats: stats_() };
@@ -947,7 +969,7 @@ function replaceMany_(arr) {
   list.forEach(u => {
     if (!idx.has(u)) { missing.push(u); return; }
     if (!pool.length) { noStock.push(u); return; }
-    const i = idx.get(u), old = so[i], k = sIdx.get(String(old[3])), fresh = k !== undefined && sales[k][7] === 'Fresh';
+    const i = idx.get(u), old = so[i], k = sIdx.get(String(old[3])), fresh = k !== undefined && freshUid_(sales[k], u);
     const code = String(old[4] || '').trim() || 'XX';
     const oldF = String(old[6] || ''), same = pool.filter(r => catOf_(r) === code), sameF = same.filter(r => String(r[4] || '') === oldF), from = sameF.length ? sameF : (same.length ? same : pool);
     const pick = fresh ? from[from.length - 1] : from[0], nu = String(pick[0]).trim();
@@ -1071,21 +1093,32 @@ function sync_(ops, sig) {
 // Sell the exact IDs the phone handed out. If one was taken meanwhile (e.g. another device), swap it for a free one
 // (from the same category the phone asked for).
 function sellOp_(op) {
-  const fresh = op.mode === 'Fresh', st = stock_(), want = op.uids || [], qty = want.length;
+  const fresh = op.mode === 'Fresh', mix = op.mode === 'Mix', st = stock_(), want = op.uids || [], qty = want.length;
   const rate = (op.rate === '' || op.rate == null) ? 0 : Number(op.rate);
   if (!String(op.customer || '').trim() || !qty) return { ok: false, error: 'Bad sale' };
   if (qty > MAX_QTY) return { ok: false, error: 'Maximum ' + MAX_QTY + ' IDs per order' };
   if (!Number.isFinite(rate) || rate < 0 || rate > 1000000000) return { ok: false, error: 'Rate must be a valid non-negative amount' };
   const key = r => String(r[0]).trim(), by = {};
   st.forEach(r => by[key(r)] = r);
-  let picked = want.filter(u => by[u]).map(u => by[u]);
-  const used = new Set(picked.map(key));
-  const extra = (fresh ? st.slice().reverse() : st).filter(r => !used.has(key(r)) && poolMatch_(r, sel_(op))).slice(0, qty - picked.length);
-  if (picked.length + extra.length < qty) return { ok: false, error: 'Not enough stock for ' + op.customer };
-  picked = picked.concat(extra);
+  let picked;
+  if (mix) {   // keep the phone's old / fresh split; if an ID was taken meanwhile, swap it for the oldest (old part) or the freshest (fresh part) free one
+    const F = mixF_(qty, op.freshN), oldW = want.slice(0, qty - F), frW = want.slice(qty - F);
+    const oldP = oldW.filter(u => by[u]).map(u => by[u]), frP = frW.filter(u => by[u]).map(u => by[u]);
+    const have = new Set(oldP.concat(frP).map(key)), cand = st.filter(r => !have.has(key(r)) && poolMatch_(r, sel_(op)));
+    const needOld = oldW.length - oldP.length, needFr = frW.length - frP.length;
+    if (cand.length < needOld + needFr) return { ok: false, error: 'Not enough stock for ' + op.customer };
+    const addOld = cand.slice(0, needOld), rem = cand.slice(needOld), addFr = needFr ? rem.slice(rem.length - needFr) : [];
+    picked = addOld.concat(oldP, frP, addFr);
+  } else {
+    picked = want.filter(u => by[u]).map(u => by[u]);
+    const used = new Set(picked.map(key));
+    const extra = (fresh ? st.slice().reverse() : st).filter(r => !used.has(key(r)) && poolMatch_(r, sel_(op))).slice(0, qty - picked.length);
+    if (picked.length + extra.length < qty) return { ok: false, error: 'Not enough stock for ' + op.customer };
+    picked = picked.concat(extra);
+  }
   const take = new Set(picked.map(key)), rest = st.filter(r => !take.has(key(r)));
   const when = new Date(op.date || Date.now());
-  const r = commitSale_(picked, rest, safe_(op.customer).slice(0, 60), when, rate, fresh, String(op.id));
+  const r = commitSale_(picked, rest, safe_(op.customer).slice(0, 60), when, rate, mix ? 'Mix:' + mixF_(qty, op.freshN) : fresh, String(op.id));
   return { ok: true, order: r.order, uids: r.uids, x: xOf_(picked) };
 }
 
@@ -1951,11 +1984,12 @@ const HTML = String.raw`<!DOCTYPE html>
                     <div class="rep hidden" id="repHint"></div>
                     <div class="nchips" id="nchips"></div>
                     <label>Which IDs?</label>
-                    <div class="seg" id="seg">
+                    <div class="seg s3" id="seg">
                         <button type="button" class="on" data-m="normal" onclick="setMode('normal')"><svg class="ic"><use href="#i-clock"/></svg><b>Normal</b><small>Oldest IDs first</small></button>
-                        <button type="button" data-m="fresh" onclick="setMode('fresh')"><svg class="ic"><use href="#i-zap"/></svg><b>Fresh</b><small>Newest added IDs</small></button>
+                        <button type="button" data-m="fresh" onclick="setMode('fresh')"><svg class="ic"><use href="#i-zap"/></svg><b>Fresh</b><small>Newest added IDs</small></button><button type="button" data-m="mix" onclick="setMode('mix')"><svg class="ic"><use href="#i-swap"/></svg><b>Mix</b><small>Old top, fresh bottom</small></button>
                     </div>
-                    <div class="cmp">
+                    <div class="field hidden" id="mixBox"><label for="mixN">Fresh IDs (the rest are old)</label><input id="mixN" type="number" inputmode="numeric" min="0" placeholder="e.g. 20" oninput="updTot()"><div class="chips" style="margin:8px 0 0"><button type="button" class="chip" onclick="mixPct(25)">25%</button><button type="button" class="chip" onclick="mixPct(50)">50%</button><button type="button" class="chip" onclick="mixPct(75)">75%</button></div><div class="selinfo" id="mixInfo" style="margin:8px 0 0"></div></div>
+          <div class="cmp">
                         <div class="field dpbig hidden" id="gpDp"><label>Profile photo (DP)</label><div class="opts" id="selDpS" role="radiogroup" aria-label="DP"></div></div>
                         <div class="field" id="gpTy"><label>Names type</label><div class="opts" id="selTyS" role="radiogroup" aria-label="Names type"></div></div>
                         <div class="field" id="gpGe"><label>Gender</label><div class="opts" id="selGeS" role="radiogroup" aria-label="Gender"></div></div>
@@ -2114,11 +2148,12 @@ const HTML = String.raw`<!DOCTYPE html>
                             <div class="field"><label for="uRate">Rate per ID</label><input id="uRate" oninput="uUpdTot()" type="number" inputmode="decimal" min="0" placeholder="0"></div>
                         </div>
                         <div class="rep hidden" id="uRepHint"></div>
-            <div class="seg" id="uSeg">
+            <div class="seg s3" id="uSeg">
                             <button type="button" class="on" data-m="normal" onclick="uSetMode('normal')"><svg class="ic"><use href="#i-clock"/></svg><b>Normal</b><small>Oldest first</small></button>
-                            <button type="button" data-m="fresh" onclick="uSetMode('fresh')"><svg class="ic"><use href="#i-zap"/></svg><b>Fresh</b><small>Newest added</small></button>
+                            <button type="button" data-m="fresh" onclick="uSetMode('fresh')"><svg class="ic"><use href="#i-zap"/></svg><b>Fresh</b><small>Newest added</small></button><button type="button" data-m="mix" onclick="uSetMode('mix')"><svg class="ic"><use href="#i-swap"/></svg><b>Mix</b><small>Old top, fresh bottom</small></button>
                         </div>
-                        <div id="uSel"></div><div class="selinfo" id="uSelInfo"></div>
+                        <div class="field hidden" id="uMixBox"><label for="uMixN">Fresh IDs (the rest are old)</label><input id="uMixN" type="number" inputmode="numeric" min="0" placeholder="e.g. 20" oninput="uUpdTot()"><div class="chips" style="margin:8px 0 0"><button type="button" class="chip" onclick="uMixPct(25)">25%</button><button type="button" class="chip" onclick="uMixPct(50)">50%</button><button type="button" class="chip" onclick="uMixPct(75)">75%</button></div><div class="selinfo" id="uMixInfo" style="margin:8px 0 0"></div></div>
+            <div id="uSel"></div><div class="selinfo" id="uSelInfo"></div>
             <div class="chips"><button class="chip" data-uq="10" onclick="uSetQty(10)">10</button><button class="chip" data-uq="25" onclick="uSetQty(25)">25</button><button class="chip" data-uq="50" onclick="uSetQty(50)">50</button><button class="chip" data-uq="100" onclick="uSetQty(100)">100</button><button class="chip" data-uq="500" onclick="uSetQty(500)">500</button><button class="chip" onclick="uSetQty(-1)">Max</button><span class="tot" id="uTot"></span></div>
             <div class="sumline" id="uSumLine"></div>
                         <button class="btn" id="uSellBtn" onclick="usedSell()">Get used IDs</button>
@@ -2369,7 +2404,7 @@ const HTML = String.raw`<!DOCTYPE html>
 <div class="toast" id="toast"></div>
 
 <script>
-    const APP_VER = 20; let SCRIPT_VER = 0;
+    const APP_VER = 21; let SCRIPT_VER = 0;
     let LASTIDS = [], LASTMISS = [], PIN = '', LAST = [], LASTNAME = '', MODE = 'normal', ROWS = [];
     const $ = id => document.getElementById(id);
     const ic = n => '<svg class="ic"><use href="#i-' + n + '"/></svg>';
@@ -2516,7 +2551,7 @@ const HTML = String.raw`<!DOCTYPE html>
     if(op.t==='add'){if(op.pws)Object.assign(DB.pw,op.pws);const rc=op.cat&&op.cat!=='XX',nw=[],bf=String(op.flags||'');op.uids.forEach(u=>{if(DB.sold[u])return;if(!DB.set.has(u)){nw.push(u);DB.set.add(u)}if(rc)DB.tags[u]=op.cat;const x=op.xs&&op.xs[u];addFl(u,bf+(x&&x[0]?'A':'')+(x&&x[1]?'K':''))});DB.stock=DB.stock.concat(nw)}   /* one order: always at the bottom */
       else if(op.t==='sell'){
         const take=new Set(op.uids); DB.stock=DB.stock.filter(u=>!take.has(u));
-        DB.sales.push({order:'P'+op.n,date:op.date,customer:op.customer,qty:op.uids.length,rate:op.rate,amount:op.rate*op.uids.length,uids:op.uids.slice(),mode:op.mode,status:'Pending',opId:op.id});
+        DB.sales.push({order:'P'+op.n,date:op.date,customer:op.customer,qty:op.uids.length,rate:op.rate,amount:op.rate*op.uids.length,uids:op.uids.slice(),mode:op.mode==='Mix'?'Mix:'+(op.freshN||0):op.mode,status:'Pending',opId:op.id});
       }
       index();
     }
@@ -2595,8 +2630,9 @@ const HTML = String.raw`<!DOCTYPE html>
       if(!Number.isFinite(rate)||rate<0||rate>1000000000)return{ok:false,error:'Rate must be a valid non-negative amount'};
       const sl={ty:q.ty||'',ge:q.ge||'',dp:q.dp||'',pg:q.pg||'',fa:q.fa||'',fk:q.fk||''}, pool=selActive(sl)?DB.stock.filter(u=>selMatch(u,sl)):DB.stock;
       if(pool.length<qty)return{ok:false,error:'Only '+pool.length+' IDs left'+(selActive(sl)?' in this selection':'')+', '+qty+' requested'};
-      const uids=fresh?pool.slice(pool.length-qty):pool.slice(0,qty);
-      const op={id:newId(),t:'sell',customer,rate,mode:fresh?'Fresh':'Normal',date:Date.now(),uids,n:nextN(),ty:sl.ty,ge:sl.ge,dp:sl.dp,pg:sl.pg,fa:sl.fa,fk:sl.fk};
+      const mix=q.mode==='mix',F=mix?Number(q.freshN):0; if(mix&&(!Number.isInteger(F)||F<0||F>qty))return{ok:false,error:'Fresh count must be between 0 and the quantity'};
+    const uids=fresh?pool.slice(pool.length-qty):mix?pool.slice(0,qty-F).concat(F?pool.slice(pool.length-F):[]):pool.slice(0,qty);
+      const op={id:newId(),t:'sell',customer,rate,mode:fresh?'Fresh':mix?'Mix':'Normal',freshN:F,date:Date.now(),uids,n:nextN(),ty:sl.ty,ge:sl.ge,dp:sl.dp,pg:sl.pg,fa:sl.fa,fk:sl.fk};
       Q.push(op); saveQueue(); applyOp(op); return op;
     }
     function localAdd(text,cat,fields,pass,flags,allowBad,sup,used){
@@ -2717,7 +2753,7 @@ const HTML = String.raw`<!DOCTYPE html>
       const el=$('sumLine');if(!el)return;const av=availN(SEL);
       document.querySelectorAll('.chips .chip[data-q]').forEach(b=>b.classList.toggle('on',Number(b.dataset.q)===q));
       el.className='sumline'+(q>av?' bad':'');
-      el.textContent=q?(q>av?'Only '+money(av)+' available in this selection':money(q)+' IDs \u00b7 '+selFull(SEL).split(', ').join(' \u00b7 ')+' \u00b7 '+(MODE==='fresh'?'Fresh':'Oldest first')):'';
+      el.textContent=q?(q>av?'Only '+money(av)+' available in this selection':money(q)+' IDs \u00b7 '+selFull(SEL).split(', ').join(' \u00b7 ')+' \u00b7 '+(MODE==='fresh'?'Fresh':MODE==='mix'?'Mix':'Oldest first')):'';
     }
     function setMode(m){MODE=m; document.querySelectorAll('#seg button').forEach(b=>b.classList.toggle('on',b.dataset.m===m)); try{updTot()}catch(e){}}
     function eye(b){const i=b.previousElementSibling, show=i.type==='password'; i.type=show?'text':'password'; b.innerHTML=ic(show?'eyeoff':'eye')}
@@ -2932,7 +2968,7 @@ const HTML = String.raw`<!DOCTYPE html>
       if(c0&&q0&&DB&&DB.sales.some(x=>x.status!=='Undone'&&String(x.customer).trim().toLowerCase()===c0&&Number(x.qty)===q0&&Date.now()-Number(x.date)<120000)&&!(await ask('The same order ('+q0+' IDs) was just given to this customer. Give again?',{title:'Same order again?',ok:'Give again'})))return;
       $('sellErr').textContent=''; $('sellBtn').disabled=true; $('sellBtn').classList.add('loading'); $('sellBtn').innerHTML='<span class="bspin"></span><span>Getting your IDs…</span>';
       const customer=$('cust').value.trim();
-      const r=await run({action:'sell',customer,qty:$('qty').value,rate:$('rate').value,mode:MODE,ty:SEL.ty,ge:SEL.ge,dp:SEL.dp,pg:SEL.pg,fa:SEL.fa,fk:SEL.fk},'sellErr');
+      const r=await run({action:'sell',customer,qty:$('qty').value,rate:$('rate').value,mode:MODE,freshN:($('mixN')||{}).value,ty:SEL.ty,ge:SEL.ge,dp:SEL.dp,pg:SEL.pg,fa:SEL.fa,fk:SEL.fk},'sellErr');
       if(r){
         LAST=r.uids.map(fmt); LASTNAME=customer; saveName(customer);
         $('resTitle').textContent=r.uids.length+' IDs for '+customer+(selActive(SEL)?' ['+selFull(SEL)+']':'')+(r.amount?' ('+money(r.amount)+')':'')+(typeof r.order==='number'?', Order #'+r.order:', waiting to sync');
@@ -3000,7 +3036,7 @@ const HTML = String.raw`<!DOCTYPE html>
       ROWS=r.history; const box=$('hist');
       {const ok=ROWS.filter(h=>h.status!=='Undone');let q=0,a=0;ok.forEach(h=>{q+=Number(h.qty)||0;a+=Number(h.amount)||0});$('ordSum').textContent=ok.length?money(ok.length)+' orders, '+money(q)+' IDs'+(a?', earned '+money(a):''):''}
       if(!ROWS.length){box.innerHTML='<div class="empty">No orders found.</div>';return;}
-      box.innerHTML=ROWS.map((h,i)=>'<div class="h-item'+(h.status==='Undone'?' undone':'')+'"><div class="who clk" onclick="openOrderRow('+i+')"><b>'+esc(h.customer)+' '+(h.mode==='Fresh'?'<span class="tag">Fresh</span>':'')+dpTag(h.uids)+'</b><span>Order #'+h.order+', '+esc(h.date)+(h.amount?', '+money(h.amount):'')+(h.status==='Undone'?', undone':h.status==='Pending'?', waiting to sync':'')+'</span></div><span class="qty">'+h.qty+'</span><button class="btn sm" onclick="openOrderRow('+i+')">'+ic('eye')+'View</button><button class="btn sm ghost" onclick="copyRow('+i+')">'+ic('copy')+'Copy</button><button class="btn sm ghost" onclick="saveRow('+i+')">'+ic('down')+'.txt</button><button class="btn sm ghost" onclick="shareRow('+i+')">'+ic('share')+'Share</button>'+(h.status==='Undone'||h.status==='Pending'?'':'<button class="btn sm ghost" onclick="undo('+h.order+')">'+ic('undo')+'Undo</button>')+'</div>').join('');
+      box.innerHTML=ROWS.map((h,i)=>'<div class="h-item'+(h.status==='Undone'?' undone':'')+'"><div class="who clk" onclick="openOrderRow('+i+')"><b>'+esc(h.customer)+' '+modeTag(h.mode)+dpTag(h.uids)+'</b><span>Order #'+h.order+', '+esc(h.date)+(h.amount?', '+money(h.amount):'')+(h.status==='Undone'?', undone':h.status==='Pending'?', waiting to sync':'')+'</span></div><span class="qty">'+h.qty+'</span><button class="btn sm" onclick="openOrderRow('+i+')">'+ic('eye')+'View</button><button class="btn sm ghost" onclick="copyRow('+i+')">'+ic('copy')+'Copy</button><button class="btn sm ghost" onclick="saveRow('+i+')">'+ic('down')+'.txt</button><button class="btn sm ghost" onclick="shareRow('+i+')">'+ic('share')+'Share</button>'+(h.status==='Undone'||h.status==='Pending'?'':'<button class="btn sm ghost" onclick="undo('+h.order+')">'+ic('undo')+'Undo</button>')+'</div>').join('');
     }
     function dpTag(u){const n=u.filter(x=>flOf(x).indexOf('D')>=0).length;return n?'<span class="tag dpt">'+(n===u.length?'DP':'DP '+n+'/'+u.length)+'</span>':''}
     function ordRange(k){
@@ -3109,7 +3145,7 @@ const HTML = String.raw`<!DOCTYPE html>
     function drawResMeta(customer,r){
       const num=typeof r.order==='number';
       $('resMeta').innerHTML=kv('Customer',esc(customer))+kv('Order',num?'#'+r.order:'Waiting to sync')+kv('Quantity',money(r.uids.length)+' IDs')+kv('Total',r.amount?money(r.amount):'-')
-        +kv('Which IDs',MODE==='fresh'?'Fresh (newest)':'Normal (oldest first)')+kv('Category',selActive(SEL)?esc(selFull(SEL)):'Any');
+        +kv('Which IDs',modeText(MODE,Number(($('mixN')||{}).value)||0))+kv('Category',selActive(SEL)?esc(selFull(SEL)):'Any');
     }
     function drawResPw(){
       const ex=LASTIDS.some(hasX), any=LASTIDS.some(u=>pwOf(u))||ex;
@@ -3205,7 +3241,7 @@ const HTML = String.raw`<!DOCTYPE html>
       $('odTitle').textContent=o.customer; $('odSub').textContent='Order #'+o.order;
       const t=$('odTag'); t.textContent=undone?'Undone':pend?'Waiting to sync':'Sold'; t.className='tag'+(undone||pend?'':' ok');
       $('odMeta').innerHTML=kv('Given on',esc(o.date))+kv('Quantity',money(o.qty)+' IDs')+kv('Rate per ID',money(o.rate))+kv('Total amount',money(o.amount))
-        +kv('Type',o.mode==='Fresh'?'Fresh IDs':'Normal (oldest first)')+kv('Status',undone?'Undone, IDs back in stock':pend?'Waiting to sync':'Completed');
+        +kv('Type',modeLabel(o.mode))+kv('Status',undone?'Undone, IDs back in stock':pend?'Waiting to sync':'Completed');
       $('odCount').textContent=money(o.uids.length)+' UIDs in this order';
       {const ex=o.uids.some(hasX), any=o.uids.some(u=>pwOf(u))||ex; ['odIds','odPw'].forEach(i=>$(i).classList.toggle('hidden',!any)); $('odFa').classList.toggle('hidden',!o.uids.some(u=>flOf(u).indexOf('A')>=0)); $('odCk').classList.toggle('hidden',!o.uids.some(u=>flOf(u).indexOf('K')>=0)); $('odAll').innerHTML=ic('copy')+(any?'Copy all data':'Copy all'); $('odPwp').innerHTML=pwPanelHtml('od',o.uids)}
       $('odUids').innerHTML=o.uids.map(u=>u===hl?'<mark id="odHit">'+esc(fmt(u))+'</mark>':esc(fmt(u))).join('\n');
@@ -3597,7 +3633,7 @@ const HTML = String.raw`<!DOCTYPE html>
     }
     async function usedSell(){
       $('uSellErr').textContent=''; var customer=$('uCust').value.trim(), b=$('uSellBtn'); b.disabled=true;
-      var r=await run(Object.assign({action:'usedsell',customer:customer,qty:$('uQty').value,rate:$('uRate').value,mode:UM},USEL),'uSellErr');
+      var r=await run(Object.assign({action:'usedsell',customer:customer,qty:$('uQty').value,rate:$('uRate').value,mode:UM,freshN:($('uMixN')||{}).value},USEL),'uSellErr');
       b.disabled=false; if(!r)return;
       $('uResT').textContent=r.lines.length+' used IDs for '+customer+' (Order #'+r.order+(r.amount?', '+money(r.amount):'')+')';
       $('uOut').textContent=r.lines.join('\n'); $('uRes').classList.remove('hidden');
@@ -3844,7 +3880,7 @@ async function usedLoad(){
 function uRow(i){var h=UL[i];return{order:h.order,date:h.date,customer:h.customer,qty:h.uids.length,rate:h.rate,amount:h.amount,uids:h.uids,mode:'Normal',status:h.status,used:true}}
 async function usedSell(){
   $('uSellErr').textContent=''; var customer=$('uCust').value.trim(), b=$('uSellBtn'); b.disabled=true;
-  var r=await run(Object.assign({action:'usedsell',customer:customer,qty:$('uQty').value,rate:$('uRate').value,mode:UM},USEL),'uSellErr');
+  var r=await run(Object.assign({action:'usedsell',customer:customer,qty:$('uQty').value,rate:$('uRate').value,mode:UM,freshN:($('uMixN')||{}).value},USEL),'uSellErr');
   b.disabled=false; if(!r)return;
   Object.assign(UP,r.pw||{}); Object.assign(UF,r.fl||{}); Object.assign(XC,r.x||{});
   LASTIDS=r.uids.slice(); LAST=LASTIDS.map(fmt); LASTNAME=customer; LASTMISS=[];
@@ -4020,7 +4056,7 @@ function uUpdTot(){
   var el=$('uSumLine');if(!el)return;var av=uCount(USEL);
   document.querySelectorAll('[data-uq]').forEach(function(b){b.classList.toggle('on',Number(b.dataset.uq)===q)});
   el.className='sumline'+(q>av?' bad':'');
-  el.textContent=q?(q>av?'Only '+money(av)+' available in this selection':money(q)+' used IDs \u00b7 '+(UM==='fresh'?'Fresh':'Oldest first')):'';
+  el.textContent=q?(q>av?'Only '+money(av)+' available in this selection':money(q)+' used IDs \u00b7 '+(UM==='fresh'?'Fresh':UM==='mix'?'Mix':'Oldest first')):'';
   try{localStorage.setItem('uvusell',JSON.stringify({m:UM,r:$('uRate').value}))}catch(e){}
 }
 function uSetQty(n){$('uQty').value=n<0?uCount(USEL):n;uUpdTot()}
@@ -4032,7 +4068,7 @@ function uRenderRes(){
   $('pwBar').classList.add('hidden');
   var s=JSON.parse(L.sel||'{}');
   $('resTitle').textContent=L.uids.length+' used IDs for '+L.customer+(selActive(s)?' ['+selFull(s)+']':'')+(L.amount?' ('+money(L.amount)+')':'')+', Order #'+L.order;
-  $('resMeta').innerHTML=kv('Customer',esc(L.customer))+kv('Order','#'+L.order)+kv('Quantity',money(L.uids.length)+' IDs')+kv('Total',L.amount?money(L.amount):'-')+kv('Which IDs',L.mode==='fresh'?'Fresh (newest)':'Normal (oldest first)')+kv('Category',selActive(s)?esc(selFull(s)):'Any')+kv('Stock','Used stock');
+  $('resMeta').innerHTML=kv('Customer',esc(L.customer))+kv('Order','#'+L.order)+kv('Quantity',money(L.uids.length)+' IDs')+kv('Total',L.amount?money(L.amount):'-')+kv('Which IDs',modeText(L.mode,L.freshN))+kv('Category',selActive(s)?esc(selFull(s)):'Any')+kv('Stock','Used stock');
   $('uids').textContent=LAST.join('\n');drawResPw();showModal('resModal');
 }
 function uShowLast(){uRenderRes()}
@@ -4040,12 +4076,12 @@ async function usedSell(){
   var customer=$('uCust').value.trim(),c0=customer.toLowerCase(),q0=Number($('uQty').value);
   if(c0&&q0&&UL.some(function(x){return x.status!=='Undone'&&String(x.customer).trim().toLowerCase()===c0&&Number(x.qty)===q0&&Date.now()-Number(x.ts||0)<120000})&&!(await ask('The same used order ('+q0+' IDs) was just given to this customer. Give again?',{title:'Same order again?',ok:'Give again'})))return;
   $('uSellErr').textContent='';var b=$('uSellBtn');b.disabled=true;b.classList.add('loading');b.innerHTML='<span class="bspin"></span><span>Getting your IDs\u2026</span>';
-  var r=await run(Object.assign({action:'usedsell',customer:customer,qty:$('uQty').value,rate:$('uRate').value,mode:UM},USEL),'uSellErr');
+  var r=await run(Object.assign({action:'usedsell',customer:customer,qty:$('uQty').value,rate:$('uRate').value,mode:UM,freshN:($('uMixN')||{}).value},USEL),'uSellErr');
   b.disabled=false;b.classList.remove('loading');b.textContent='Get used IDs';
   if(!r)return;
   saveName(customer);
   Object.assign(UP,r.pw||{});Object.assign(UF,r.fl||{});Object.assign(XC,r.x||{});
-  ULAST={uids:r.uids.slice(),customer:customer,order:r.order,amount:r.amount,mode:UM,sel:JSON.stringify(USEL)};
+  ULAST={uids:r.uids.slice(),customer:customer,order:r.order,amount:r.amount,mode:UM,freshN:Number(($('uMixN')||{}).value)||0,sel:JSON.stringify(USEL)};
   uRenderRes();$('lastBtn').classList.add('hidden');$('uLastBtn').classList.remove('hidden');
   uStatsDraw(r.ustats);$('uCust').value='';$('uQty').value='';uUpdTot();usedLoad();
   if(r.ustats&&r.ustats.available<LOW)toast('Low used stock: only '+r.ustats.available+' IDs left');
@@ -4283,6 +4319,37 @@ function pillDraw(s){
 (function(){var o=renderStats;renderStats=function(s){o(s);pillDraw(s)}})();
 (function(){var o=uStatsDraw;uStatsDraw=function(s){o(s);if(s&&s.available!=null){UAV=s.available;try{pillDraw(stats())}catch(e){}}}})();
 try{if(!$('app').classList.contains('hidden'))pillDraw(stats())}catch(e){}
+</script>
+<style>
+/* ===== v21: Mix mode (old on top, fresh at the bottom) ===== */
+.seg.s3{grid-template-columns:repeat(3,minmax(0,1fr))}
+.seg.s3 button{padding:9px 8px;column-gap:7px}
+.seg.s3 button small{font-size:10px;line-height:1.25}
+@media(max-width:380px){.seg.s3 button{grid-template-columns:1fr}.seg.s3 .ic{display:none}}
+</style>
+<script>
+/* ===== v21: Mix = some old IDs (top) + some fresh IDs (bottom) in one order ===== */
+function modeLabel(m){m=String(m||'');var x=/^Mix:(\d+)$/.exec(m);if(x)return 'Mix: '+x[1]+' fresh (bottom) + the rest old (top)';if(m==='Mix')return 'Mix';return m==='Fresh'?'Fresh IDs':'Normal (oldest first)'}
+function modeTag(m){m=String(m||'');return m==='Fresh'?'<span class="tag">Fresh</span>':m.indexOf('Mix')===0?'<span class="tag">Mix</span>':''}
+function modeText(m,f){m=String(m||'').toLowerCase();return m==='fresh'?'Fresh (newest)':m==='mix'?'Mix: '+(Number(f)||0)+' fresh at the bottom, the rest old on top':'Normal (oldest first)'}
+function mixPct(p){var q=Number($('qty').value);if(!q){toast('Enter the quantity first');return}$('mixN').value=Math.round(q*p/100);updTot()}
+function uMixPct(p){var q=Number($('uQty').value);if(!q){toast('Enter the quantity first');return}$('uMixN').value=Math.round(q*p/100);uUpdTot()}
+function mixInfoDraw(){
+  var el=$('mixInfo');if(!el)return;var q=Number($('qty').value),f=Number($('mixN').value);
+  if(MODE!=='mix'||!q){el.textContent='';el.style.color='';return}
+  var bad=!Number.isInteger(f)||f<0||f>q;
+  el.style.color=bad?'var(--bad)':'';el.textContent=bad?'Fresh count must be between 0 and '+q:(q-f)+' old on top + '+f+' fresh at the bottom';
+}
+function uMixInfoDraw(){
+  var el=$('uMixInfo');if(!el)return;var q=Number($('uQty').value),f=Number($('uMixN').value);
+  if(UM!=='mix'||!q){el.textContent='';el.style.color='';return}
+  var bad=!Number.isInteger(f)||f<0||f>q;
+  el.style.color=bad?'var(--bad)':'';el.textContent=bad?'Fresh count must be between 0 and '+q:(q-f)+' old on top + '+f+' fresh at the bottom';
+}
+(function(){var o=setMode;setMode=function(m){o(m);var b=$('mixBox');if(b)b.classList.toggle('hidden',m!=='mix');try{updTot()}catch(e){}}})();
+(function(){var o=uSetMode;uSetMode=function(m){o(m);var b=$('uMixBox');if(b)b.classList.toggle('hidden',m!=='mix');try{uUpdTot()}catch(e){}}})();
+(function(){var o=updTot;updTot=function(){var r=o.apply(this,arguments);mixInfoDraw();return r}})();
+(function(){var o=uUpdTot;uUpdTot=function(){var r=o.apply(this,arguments);uMixInfoDraw();return r}})();
 </script>
 </body>
 </html>`;
