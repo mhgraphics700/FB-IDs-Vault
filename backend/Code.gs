@@ -6,7 +6,7 @@
 // ====== SETTINGS ======
 const DEFAULT_PIN = '006464'; // Default PIN. If you changed the PIN from the app earlier, run resetPin() once from the editor.
 const LOW_STOCK = 50;         // warn when remaining IDs fall below this
-const VERSION = 21;           // the app checks this number to warn when the sheet script is old
+const VERSION = 22;           // the app checks this number to warn when the sheet script is old
 const MAX_QTY = 1500;         // max IDs per order (a Sheets cell holds 50,000 characters)
 // Telegram (optional): best to set TG_TOKEN and TG_CHAT in Project Settings > Script properties.
 const TG_TOKEN = '';
@@ -48,7 +48,8 @@ const SH = {
   usales: ['UsedSales', ['Order', 'Date', 'Customer', 'Qty', 'Rate', 'Amount', 'UIDs', 'Status', 'Meta', 'By']],
   audit:  ['Audit', ['Time', 'Action', 'Detail']],
   ledger: ['Ledger', ['Date', 'Customer', 'Amount', 'Kind', 'Note']],
-  sup:    ['Supplier', ['UID', 'Supplier']]
+  sup:    ['Supplier', ['UID', 'Supplier']],
+  phones: ['Phones', ['Customer', 'Phone']]
 };
 
 function doGet() {
@@ -96,6 +97,7 @@ function put_(k, rows, start) {
   if (k === 'used')  sh.getRange(start, 4, rows.length, 2).setNumberFormat('@');  // password + flags = text
   if (k === 'usales') sh.getRange(start, 9, rows.length, 1).setNumberFormat('@'); // meta = text
   if (k === 'extra') sh.getRange(start, 1, rows.length, 3).setNumberFormat('@');
+  if (k === 'phones') sh.getRange(start, 1, rows.length, 2).setNumberFormat('@');   // phone numbers = text
   sh.getRange(start, 1, rows.length, SH[k][1].length).setValues(rows);
 }
 const push_ = (k, rows) => put_(k, rows, sh_(k).getLastRow() + 1);
@@ -280,7 +282,7 @@ function setupDailyReport() {   // run once from the editor (needs TG_TOKEN and 
 
 // ---------- STAFF PIN, MONEY, SUPPLIERS, UID CHECKER ----------
 let ROLE_ = 'owner';   // 'owner' or 'staff' (set from the PIN that was sent)
-const STAFF_OK = { login: 1, stats: 1, sell: 1, sync: 1, find: 1, bulkfind: 1, checkuids: 1, usedsell: 1, usedstats: 1, usedorders: 1, about: 1, getx: 1 };
+const STAFF_OK = { login: 1, stats: 1, sell: 1, sync: 1, find: 1, bulkfind: 1, checkuids: 1, usedsell: 1, usedstats: 1, usedorders: 1, about: 1, getx: 1, phones: 1, setphone: 1 };
 function roleOf_(p) {
   if (checkPin_(p)) { ROLE_ = 'owner'; return true; }
   const h = PropertiesService.getScriptProperties().getProperty('SPINH');
@@ -426,6 +428,8 @@ function dispatch_(q) {
       case 'usedsell':   return locked_(() => usedSell_(q));
       case 'usedorders': return { ok: true, orders: usedOrders_(q) };
       case 'usedundo':   return locked_(() => usedUndo_(q.order));
+      case 'phones':    return phones_();
+      case 'setphone':  return locked_(() => setPhone_(q), true);
       case 'recat':     return locked_(() => recat_(q));
       case 'catlow':    return { ok: true, limits: catLimits_() };
       case 'setcatlow': return locked_(() => setCatLow_(q));
@@ -879,6 +883,26 @@ function staffReport_() {
     recent = sh.getRange(n + 2 - take, 1, take, 3).getValues().reverse().filter(r => String(r[2]).indexOf('[staff]') >= 0).slice(0, 30)
       .map(r => ({ time: Utilities.formatDate(new Date(r[0]), tz, 'dd MMM, hh:mm a'), action: r[1], detail: String(r[2]).replace(' [staff]', '') })); }
   return { ok: true, per: per, recent: recent };
+}
+
+// WhatsApp numbers per customer (shared by every device) + pending udhaar per customer (owner only).
+function phones_() {
+  const ph = {}, dues = {};
+  rows_('phones').forEach(r => { const k = String(r[0]).trim().toLowerCase(), p = String(r[1]).replace(/\D/g, ''); if (k && p) ph[k] = p; });
+  if (ROLE_ === 'owner') {
+    const b = {};
+    rows_('ledger').forEach(r => { const k = String(r[1]).trim().toLowerCase(); if (!k) return; b[k] = (b[k] || 0) + (r[3] === 'paid' ? -1 : 1) * (Number(r[2]) || 0); });
+    Object.keys(b).forEach(k => { if (b[k] > 0.0001) dues[k] = b[k]; });
+  }
+  return { ok: true, phones: ph, dues: dues };
+}
+function setPhone_(q) {
+  const name = safe_(q.customer).slice(0, 60), p = String(q.phone || '').replace(/\D/g, '');
+  if (!name) return { ok: false, error: 'Enter customer name' };
+  if (p.length < 8 || p.length > 15) return { ok: false, error: 'Enter a valid WhatsApp number' };
+  const k = name.toLowerCase(), rows = rows_('phones'), i = rows.findIndex(r => String(r[0]).trim().toLowerCase() === k);
+  if (i >= 0) sh_('phones').getRange(i + 2, 2).setNumberFormat('@').setValue(p); else push_('phones', [[name, p]]);
+  return { ok: true };
 }
 
 // Take IDs out of a sold order and put them in the Used stock instead of the main stock.
@@ -1981,7 +2005,8 @@ const HTML = String.raw`<!DOCTYPE html>
                         <div class="field"><label for="qty">Quantity</label><input id="qty" type="number" inputmode="numeric" min="1" placeholder="50" oninput="updTot()"></div>
                         <div class="field"><label for="rate">Rate per ID</label><input id="rate" type="number" inputmode="decimal" min="0" placeholder="0" oninput="updTot()"></div>
                     </div>
-                    <div class="rep hidden" id="repHint"></div>
+                    <div class="field"><label for="waNum">WhatsApp number (optional)</label><input id="waNum" type="tel" inputmode="tel" autocomplete="off" placeholder="03xx xxxxxxx" oninput="this.dataset.auto=''"></div>
+          <div class="rep hidden" id="repHint"></div>
                     <div class="nchips" id="nchips"></div>
                     <label>Which IDs?</label>
                     <div class="seg s3" id="seg">
@@ -2147,7 +2172,8 @@ const HTML = String.raw`<!DOCTYPE html>
                             <div class="field"><label for="uQty">Quantity</label><input id="uQty" oninput="uUpdTot()" type="number" inputmode="numeric" min="1" placeholder="50"></div>
                             <div class="field"><label for="uRate">Rate per ID</label><input id="uRate" oninput="uUpdTot()" type="number" inputmode="decimal" min="0" placeholder="0"></div>
                         </div>
-                        <div class="rep hidden" id="uRepHint"></div>
+                        <div class="field"><label for="uWaNum">WhatsApp number (optional)</label><input id="uWaNum" type="tel" inputmode="tel" autocomplete="off" placeholder="03xx xxxxxxx" oninput="this.dataset.auto=''"></div>
+          <div class="rep hidden" id="uRepHint"></div>
             <div class="seg s3" id="uSeg">
                             <button type="button" class="on" data-m="normal" onclick="uSetMode('normal')"><svg class="ic"><use href="#i-clock"/></svg><b>Normal</b><small>Oldest first</small></button>
                             <button type="button" data-m="fresh" onclick="uSetMode('fresh')"><svg class="ic"><use href="#i-zap"/></svg><b>Fresh</b><small>Newest added</small></button><button type="button" data-m="mix" onclick="uSetMode('mix')"><svg class="ic"><use href="#i-swap"/></svg><b>Mix</b><small>Old top, fresh bottom</small></button>
@@ -2276,6 +2302,14 @@ const HTML = String.raw`<!DOCTYPE html>
         <section class="card setcard" id="catLowCard"><div class="sethead"><div class="seticon"><svg class="ic"><use href="#i-box"/></svg></div>
             <div><h3>Category low-stock alerts</h3><p class="sub">Set a limit per category. The Sell page warns you and Telegram is told when a category drops below its limit. Empty = off.</p></div></div>
           <div class="setbody"><div id="clGrid"></div><button type="button" class="btn sm" style="margin-top:12px" onclick="catLowSave()">Save alerts</button><div class="err" id="clErr"></div></div></section>
+        <section class="card setcard" id="waCard"><div class="sethead"><div class="seticon sh"><svg class="ic"><use href="#i-share"/></svg></div>
+            <div><h3>WhatsApp</h3><p class="sub">Messages to customers open in WhatsApp with the text ready; you only press Send. Numbers are saved per customer in the sheet.</p></div></div>
+          <div class="setbody"><div class="swlist" style="padding:0">
+            <div class="swrow"><div><b>Put the IDs in the message</b><small>UID|password. Off = only the receipt text</small></div><label class="tgl"><input type="checkbox" id="waIdsChk" onchange="waCfg('uvwaids',this.checked?'1':'0')" aria-label="IDs in message"><i></i></label></div>
+            <div class="swrow"><div><b>Open WhatsApp after every sale</b><small>Right after you get the IDs</small></div><label class="tgl"><input type="checkbox" id="waAutoChk" onchange="waCfg('uvwaauto',this.checked?'1':'0')" aria-label="Auto open WhatsApp"><i></i></label></div></div>
+            <div class="row2" style="margin-top:8px"><div class="field"><label for="waCC">Country code</label><input id="waCC" type="tel" inputmode="numeric" placeholder="92" onchange="waCfg('uvwacc',this.value.replace(/\D/g,'')||'92')"></div>
+              <div class="field"><label for="waFoot">Last line of message</label><input id="waFoot" maxlength="120" placeholder="e.g. Shop name" onchange="waCfg('uvwafoot',this.value.trim())"></div></div>
+            <div class="hint"><svg class="ic"><use href="#i-check"/></svg>The warranty hours in the message come from Money, Rate by category.</div></div></section>
         <div class="setsec">Data &amp; app</div>
                 <section class="card setcard">
                     <div class="sethead"><div class="seticon sh"><svg class="ic"><use href="#i-down"/></svg></div>
@@ -2345,7 +2379,7 @@ const HTML = String.raw`<!DOCTYPE html>
                     <button class="btn sm ghost hidden" id="rcFa" onclick="copyField(LASTIDS,'a')"><svg class="ic"><use href="#i-shield"/></svg>Copy 2FA</button>
                     <button class="btn sm ghost hidden" id="rcCk" onclick="copyField(LASTIDS,'c')"><svg class="ic"><use href="#i-copy"/></svg>Copy cookies</button>
                     <button class="btn sm ghost" onclick="cutUids()"><svg class="ic"><use href="#i-cut"/></svg>Cut</button>
-                    <button class="btn sm ghost" onclick="shareUids()"><svg class="ic"><use href="#i-share"/></svg>Share</button>
+                    <button class="btn sm" id="rcWa" onclick="waSale()"><svg class="ic"><use href="#i-share"/></svg>WhatsApp</button><button class="btn sm ghost" onclick="shareUids()"><svg class="ic"><use href="#i-share"/></svg>Share</button>
                     <button class="btn sm ghost" onclick="downloadUids()"><svg class="ic"><use href="#i-down"/></svg>.txt</button>
                 </div></div>
             <div id="resPw"></div>
@@ -2400,11 +2434,20 @@ const HTML = String.raw`<!DOCTYPE html>
     </div>
 </div>
 
+<div class="modal center hidden" id="waModal" onclick="if(event.target===this)closeModal()" role="dialog" aria-modal="true" aria-labelledby="waT">
+  <div class="sheetbox">
+    <div class="mhead"><div><h3 id="waT">WhatsApp number</h3><p class="sub" style="margin:2px 0 0">For <b id="waName"></b>. It is saved for next time.</p></div>
+      <button type="button" class="icbtn" onclick="closeModal()" aria-label="Close"><svg class="ic"><use href="#i-x"/></svg></button></div>
+    <div class="field"><label for="waNumIn">Number</label><input id="waNumIn" type="tel" inputmode="tel" autocomplete="off" placeholder="03xx xxxxxxx or +92..."></div>
+    <div class="err" id="waErr"></div>
+    <div class="facts"><button class="btn sm" onclick="waAskGo(false)">Save &amp; open WhatsApp</button><button class="btn sm ghost" onclick="waAskGo(true)">Share without number</button></div>
+  </div>
+</div>
 <div id="loader" aria-hidden="true"><span class="ring"></span><b id="ldTxt">Syncing</b></div>
 <div class="toast" id="toast"></div>
 
 <script>
-    const APP_VER = 21; let SCRIPT_VER = 0;
+    const APP_VER = 22; let SCRIPT_VER = 0;
     let LASTIDS = [], LASTMISS = [], PIN = '', LAST = [], LASTNAME = '', MODE = 'normal', ROWS = [];
     const $ = id => document.getElementById(id);
     const ic = n => '<svg class="ic"><use href="#i-' + n + '"/></svg>';
@@ -2686,7 +2729,7 @@ const HTML = String.raw`<!DOCTYPE html>
       if(a==='history'){
         const from=req.from?new Date(req.from+'T00:00:00').getTime():0, to=req.to?new Date(req.to+'T23:59:59').getTime():Infinity, cu=String(req.customer||'').toLowerCase();
         return{ok:true,history:DB.sales.slice().reverse().filter(x=>x.date>=from&&x.date<=to&&(!cu||String(x.customer).toLowerCase().indexOf(cu)>=0)).slice(0,200)
-          .map(x=>({order:x.order,date:fmtD(x.date,1),customer:x.customer,qty:x.qty,rate:x.rate,amount:x.amount,uids:x.uids,mode:x.mode,status:x.status}))};
+          .map(x=>({order:x.order,ts:x.date,date:fmtD(x.date,1),customer:x.customer,qty:x.qty,rate:x.rate,amount:x.amount,uids:x.uids,mode:x.mode,status:x.status}))};
       }
       if(a==='customers'&&(!req.src||req.src==='main')){
         const m={};
@@ -3036,7 +3079,7 @@ const HTML = String.raw`<!DOCTYPE html>
       ROWS=r.history; const box=$('hist');
       {const ok=ROWS.filter(h=>h.status!=='Undone');let q=0,a=0;ok.forEach(h=>{q+=Number(h.qty)||0;a+=Number(h.amount)||0});$('ordSum').textContent=ok.length?money(ok.length)+' orders, '+money(q)+' IDs'+(a?', earned '+money(a):''):''}
       if(!ROWS.length){box.innerHTML='<div class="empty">No orders found.</div>';return;}
-      box.innerHTML=ROWS.map((h,i)=>'<div class="h-item'+(h.status==='Undone'?' undone':'')+'"><div class="who clk" onclick="openOrderRow('+i+')"><b>'+esc(h.customer)+' '+modeTag(h.mode)+dpTag(h.uids)+'</b><span>Order #'+h.order+', '+esc(h.date)+(h.amount?', '+money(h.amount):'')+(h.status==='Undone'?', undone':h.status==='Pending'?', waiting to sync':'')+'</span></div><span class="qty">'+h.qty+'</span><button class="btn sm" onclick="openOrderRow('+i+')">'+ic('eye')+'View</button><button class="btn sm ghost" onclick="copyRow('+i+')">'+ic('copy')+'Copy</button><button class="btn sm ghost" onclick="saveRow('+i+')">'+ic('down')+'.txt</button><button class="btn sm ghost" onclick="shareRow('+i+')">'+ic('share')+'Share</button>'+(h.status==='Undone'||h.status==='Pending'?'':'<button class="btn sm ghost" onclick="undo('+h.order+')">'+ic('undo')+'Undo</button>')+'</div>').join('');
+      box.innerHTML=ROWS.map((h,i)=>'<div class="h-item'+(h.status==='Undone'?' undone':'')+'"><div class="who clk" onclick="openOrderRow('+i+')"><b>'+esc(h.customer)+' '+modeTag(h.mode)+dpTag(h.uids)+'</b><span>Order #'+h.order+', '+esc(h.date)+(h.amount?', '+money(h.amount):'')+(h.status==='Undone'?', undone':h.status==='Pending'?', waiting to sync':'')+'</span></div><span class="qty">'+h.qty+'</span><button class="btn sm" onclick="openOrderRow('+i+')">'+ic('eye')+'View</button><button class="btn sm ghost" onclick="copyRow('+i+')">'+ic('copy')+'Copy</button><button class="btn sm ghost" onclick="saveRow('+i+')">'+ic('down')+'.txt</button><button class="btn sm ghost" onclick="shareRow('+i+')">'+ic('share')+'Share</button><button class="btn sm ghost" onclick="waRow('+i+')">'+ic('share')+'WhatsApp</button>'+(h.status==='Undone'||h.status==='Pending'?'':'<button class="btn sm ghost" onclick="undo('+h.order+')">'+ic('undo')+'Undo</button>')+'</div>').join('');
     }
     function dpTag(u){const n=u.filter(x=>flOf(x).indexOf('D')>=0).length;return n?'<span class="tag dpt">'+(n===u.length?'DP':'DP '+n+'/'+u.length)+'</span>':''}
     function ordRange(k){
@@ -3233,7 +3276,7 @@ const HTML = String.raw`<!DOCTYPE html>
     /* ===== Order detail (click any order, or "View full order" in UID search) ===== */
     const kv=(k,v)=>'<div><span>'+k+'</span><b>'+v+'</b></div>';
     let OD=null;
-    function saleRow(x){return{order:x.order,date:typeof x.date==='number'?fmtD(x.date,1):x.date,customer:x.customer,qty:(x.uids||[]).length,rate:x.rate,amount:x.amount,uids:x.uids||[],mode:x.mode,status:x.status}}
+    function saleRow(x){return{order:x.order,ts:typeof x.date==='number'?x.date:0,date:typeof x.date==='number'?fmtD(x.date,1):x.date,customer:x.customer,qty:(x.uids||[]).length,rate:x.rate,amount:x.amount,uids:x.uids||[],mode:x.mode,status:x.status}}
     const openOrderRow=i=>openOrder(ROWS[i]);
     async function openOrder(o,hl){
       await ensureX(o.uids);
@@ -3877,7 +3920,7 @@ async function usedLoad(){
   var a=await run({action:'usedstats'}); if(a)uStatsDraw(a.ustats);
   var r=await run({action:'usedorders',month:($('uMonth')||{}).value||''}); if(!r)return; UL=r.orders.map(uPrep); uDraw();
 }
-function uRow(i){var h=UL[i];return{order:h.order,date:h.date,customer:h.customer,qty:h.uids.length,rate:h.rate,amount:h.amount,uids:h.uids,mode:'Normal',status:h.status,used:true}}
+function uRow(i){var h=UL[i];return{order:h.order,ts:h.ts,date:h.date,customer:h.customer,qty:h.uids.length,rate:h.rate,amount:h.amount,uids:h.uids,mode:'Normal',status:h.status,used:true}}
 async function usedSell(){
   $('uSellErr').textContent=''; var customer=$('uCust').value.trim(), b=$('uSellBtn'); b.disabled=true;
   var r=await run(Object.assign({action:'usedsell',customer:customer,qty:$('uQty').value,rate:$('uRate').value,mode:UM,freshN:($('uMixN')||{}).value},USEL),'uSellErr');
@@ -3903,7 +3946,7 @@ function uDraw(){
   var box=$('uList'), q=($('uQ')?$('uQ').value:'').trim().toLowerCase(), rows=[];
   UL.forEach(function(h,i){if(!q||String(h.customer).toLowerCase().indexOf(q)>=0)rows.push([h,i])});
   if(!rows.length){box.innerHTML='<div class="empty">'+(UL.length?'No order matches.':'No used orders yet.')+'</div>';return}
-  box.innerHTML=rows.map(function(p){var h=p[0],i=p[1];return '<div class="h-item'+(h.status==='Undone'?' undone':'')+'"><div class="who clk" onclick="uView('+i+')"><b>'+esc(h.customer)+' <span class="tag">Used</span>'+dpTag(h.uids)+'</b><span>Order #'+h.order+', '+esc(h.date)+(h.amount?', '+money(h.amount):'')+(h.status==='Undone'?', undone':'')+'</span></div><span class="qty">'+h.qty+'</span><button class="btn sm" onclick="uView('+i+')">'+ic('eye')+'View</button><button class="btn sm ghost" onclick="uCopy('+i+')">'+ic('copy')+'Copy</button><button class="btn sm ghost" onclick="uSave('+i+')">'+ic('down')+'.txt</button><button class="btn sm ghost" onclick="uShare('+i+')">'+ic('share')+'Share</button>'+(h.status==='Undone'?'':'<button class="btn sm ghost" onclick="uUndo('+h.order+')">'+ic('undo')+'Undo</button>')+'</div>'}).join('');
+  box.innerHTML=rows.map(function(p){var h=p[0],i=p[1];return '<div class="h-item'+(h.status==='Undone'?' undone':'')+'"><div class="who clk" onclick="uView('+i+')"><b>'+esc(h.customer)+' <span class="tag">Used</span>'+dpTag(h.uids)+'</b><span>Order #'+h.order+', '+esc(h.date)+(h.amount?', '+money(h.amount):'')+(h.status==='Undone'?', undone':'')+'</span></div><span class="qty">'+h.qty+'</span><button class="btn sm" onclick="uView('+i+')">'+ic('eye')+'View</button><button class="btn sm ghost" onclick="uCopy('+i+')">'+ic('copy')+'Copy</button><button class="btn sm ghost" onclick="uSave('+i+')">'+ic('down')+'.txt</button><button class="btn sm ghost" onclick="uShare('+i+')">'+ic('share')+'Share</button><button class="btn sm ghost" onclick="uWa('+i+')">'+ic('share')+'WhatsApp</button>'+(h.status==='Undone'?'':'<button class="btn sm ghost" onclick="uUndo('+h.order+')">'+ic('undo')+'Undo</button>')+'</div>'}).join('');
 }
 (function(){var o=window.openOrder;window.openOrder=async function(a,b){await o(a,b);var _g=document.querySelector('#odRetBox .btn.ghost'),_p=document.querySelector('#odRetBox .btn:not(.ghost)');if(_g)_g.style.display=(a&&a.used)?'none':'';if(_p)_p.textContent=(a&&a.used)?'Return to Used stock':'Return to stock'}})();
 </script>
@@ -4100,7 +4143,7 @@ function uDraw(){
   ok.forEach(function(p){n+=Number(p[0].qty)||0;a+=Number(p[0].amount)||0});
   $('uSum').textContent=ok.length?money(ok.length)+' orders, '+money(n)+' IDs'+(a?', earned '+money(a):''):'';
   if(!rows.length){box.innerHTML='<div class="empty">'+(UL.length?'No order matches.':'No used orders yet.')+'</div>';return}
-  box.innerHTML=rows.map(function(p){var h=p[0],i=p[1];return '<div class="h-item'+(h.status==='Undone'?' undone':'')+'"><div class="who clk" onclick="uView('+i+')"><b>'+esc(h.customer)+' <span class="tag">Used</span>'+dpTag(h.uids)+'</b><span>Order #'+h.order+', '+esc(h.date)+(h.amount?', '+money(h.amount):'')+(h.status==='Undone'?', undone':'')+'</span></div><span class="qty">'+h.qty+'</span><button class="btn sm" onclick="uView('+i+')">'+ic('eye')+'View</button><button class="btn sm ghost" onclick="uCopy('+i+')">'+ic('copy')+'Copy</button><button class="btn sm ghost" onclick="uSave('+i+')">'+ic('down')+'.txt</button><button class="btn sm ghost" onclick="uShare('+i+')">'+ic('share')+'Share</button>'+(h.status==='Undone'?'':'<button class="btn sm ghost" onclick="uUndo('+h.order+')">'+ic('undo')+'Undo</button>')+'</div>'}).join('');
+  box.innerHTML=rows.map(function(p){var h=p[0],i=p[1];return '<div class="h-item'+(h.status==='Undone'?' undone':'')+'"><div class="who clk" onclick="uView('+i+')"><b>'+esc(h.customer)+' <span class="tag">Used</span>'+dpTag(h.uids)+'</b><span>Order #'+h.order+', '+esc(h.date)+(h.amount?', '+money(h.amount):'')+(h.status==='Undone'?', undone':'')+'</span></div><span class="qty">'+h.qty+'</span><button class="btn sm" onclick="uView('+i+')">'+ic('eye')+'View</button><button class="btn sm ghost" onclick="uCopy('+i+')">'+ic('copy')+'Copy</button><button class="btn sm ghost" onclick="uSave('+i+')">'+ic('down')+'.txt</button><button class="btn sm ghost" onclick="uShare('+i+')">'+ic('share')+'Share</button><button class="btn sm ghost" onclick="uWa('+i+')">'+ic('share')+'WhatsApp</button>'+(h.status==='Undone'?'':'<button class="btn sm ghost" onclick="uUndo('+h.order+')">'+ic('undo')+'Undo</button>')+'</div>'}).join('');
 }
 function uRange(k){
   var d2=function(d){return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')},t=new Date(),y=new Date(t);y.setDate(y.getDate()-1);
@@ -4350,6 +4393,98 @@ function uMixInfoDraw(){
 (function(){var o=uSetMode;uSetMode=function(m){o(m);var b=$('uMixBox');if(b)b.classList.toggle('hidden',m!=='mix');try{uUpdTot()}catch(e){}}})();
 (function(){var o=updTot;updTot=function(){var r=o.apply(this,arguments);mixInfoDraw();return r}})();
 (function(){var o=uUpdTot;uUpdTot=function(){var r=o.apply(this,arguments);uMixInfoDraw();return r}})();
+</script>
+<script>
+/* ===== v22: WhatsApp - message the customer directly (IDs + receipt) and send reminders ===== */
+var PH=LS.get('uvph')||{}, DUES={}, LASTSALE=null, WACB=null, REMG={};
+function lsg(k){try{return localStorage.getItem(k)}catch(e){return null}}
+function lsp(k,v){try{localStorage.setItem(k,v)}catch(e){}}
+function waNorm(n){
+  var s=String(n||'').trim(),plus=s.charAt(0)==='+';s=s.replace(/\D/g,'');if(!s)return '';
+  if(plus)return s;if(s.indexOf('00')===0)return s.slice(2);
+  var cc=lsg('uvwacc')||'92';if(s.charAt(0)==='0')return cc+s.slice(1);if(s.length<=10)return cc+s;return s;
+}
+function phQ(){return LS.get('uvphq')||[]}
+async function phFlush(){var q=phQ(),left=[];for(var i=0;i<q.length;i++){try{var r=await net({action:'setphone',customer:q[i].c,phone:q[i].p});if(!(r&&r.ok))left.push(q[i])}catch(e){left.push(q[i])}}LS.set('uvphq',left)}
+async function phLoad(){
+  try{var r=await net({action:'phones'});if(r&&r.ok){var q=phQ();PH=Object.assign({},r.phones||{});q.forEach(function(x){PH[String(x.c).toLowerCase()]=x.p});DUES=r.dues||{};LS.set('uvph',PH);phFlush()}}catch(e){}
+}
+function phSave(name,raw){
+  var p=waNorm(raw),k=String(name||'').trim().toLowerCase();if(!k||p.length<8||p.length>15)return false;
+  if(PH[k]===p)return true;PH[k]=p;LS.set('uvph',PH);var q=phQ();q.push({c:String(name).trim(),p:p});LS.set('uvphq',q);phFlush();return true;
+}
+function phFill(nameId,numId){
+  var el=$(numId);if(!el)return;var p=PH[($(nameId).value||'').trim().toLowerCase()];
+  if(p){if(el.value===''||el.dataset.auto==='1'){el.value=p;el.dataset.auto='1'}}else if(el.dataset.auto==='1'){el.value='';el.dataset.auto=''}
+}
+(function(){var o=fillRate;fillRate=function(){o();try{phFill('cust','waNum')}catch(e){}}})();
+(function(){var o=uFillRate;uFillRate=function(){o();try{phFill('uCust','uWaNum')}catch(e){}}})();
+(function(){var o=saveName;saveName=function(n){
+  o(n);try{var c=String(n||'').trim(),a=($('cust').value||'').trim()===c?$('waNum'):$('uWaNum');if(a&&a.value.trim())phSave(c,a.value)}catch(e){}
+  setTimeout(function(){[['cust','waNum'],['uCust','uWaNum']].forEach(function(p){if(!($(p[0]).value||'').trim()){$(p[1]).value='';$(p[1]).dataset.auto=''}})},60);
+}})();
+
+/* --- WhatsApp message builder + sender --- */
+function waOpenTo(num,text){var u='https://wa.me/'+num+'?text='+encodeURIComponent(text);try{if(window.Android&&Android.openUrl){Android.openUrl(u);return}}catch(e){}window.open(u,'_blank')}
+function waBuild(s){
+  var w=Number(lsg('uvwar')||24),t=new Date(),k=String(s.customer).trim().toLowerCase(),d=s.ts?new Date(Number(s.ts)):null;
+  var day=d?(d.toDateString()===t.toDateString()?'Aaj':fmtD(d.getTime())):(s.dateStr||'Aaj');
+  var head='Assalam o Alaikum '+s.customer+',\n'+day+(s.qty?' aapko '+s.qty+' IDs di gayi hain':' ki update')+(s.order?' (Order #'+s.order+')':'')+'.'+(Number(s.rate)?'\nRate: '+money(s.rate):'')+(Number(s.amount)?'\nTotal: '+money(s.amount):'')+(DUES[k]>0?'\nAapka '+money(DUES[k])+' udhaar pending hai.':'');
+  var foot='\n\nAgar koi ID login na ho to '+w+' ghante ke andar bata dein. Shukriya!'+(lsg('uvwafoot')?'\n'+lsg('uvwafoot'):'');
+  var ids=(s.ids||[]).map(function(u){return pwOf(u)?u+'|'+pwOf(u):u}).join('\n');
+  if(!ids||lsg('uvwaids')==='0')return{text:head+foot};
+  var full=head+'\n\n'+ids+foot;
+  return full.length<=3500?{text:full}:{text:head+'\n\n(IDs bahut zyada hain, alag message mein bhej raha hun)'+foot,copy:ids};
+}
+function waDeliverText(name,text,copy){
+  var go=function(num){if(copy){copyText(copy);toast('IDs copied. Paste them in the chat after it opens')}if(!num){shareText(copy?text+'\n\n'+copy:text);return}waOpenTo(num,text)};
+  var p=PH[String(name).trim().toLowerCase()];if(p)go(p);else waAsk(name,go);
+}
+function waDeliver(s){var m=waBuild(s);waDeliverText(s.customer,m.text,m.copy)}
+function waAsk(name,cb){WACB=cb;$('waName').textContent=name;$('waNumIn').value='';$('waErr').textContent='';showModal('waModal');setTimeout(function(){$('waNumIn').focus()},80)}
+function waAskGo(skip){
+  var cb=WACB;
+  if(skip){WACB=null;closeModal();if(cb)cb(null);return}
+  var p=waNorm($('waNumIn').value);if(p.length<8||p.length>15){$('waErr').textContent='Enter a valid WhatsApp number';return}
+  phSave($('waName').textContent,p);WACB=null;closeModal();if(cb)cb(p);
+}
+/* result popup (main and used) */
+function waSale(){if(LASTSALE)waDeliver(LASTSALE)}
+(function(){var o=drawResMeta;drawResMeta=function(c,r){o(c,r);var n=r.uids.length;LASTSALE={customer:c,order:typeof r.order==='number'?r.order:'',qty:n,rate:r.amount&&n?r.amount/n:0,amount:r.amount,ts:Date.now(),ids:LASTIDS.slice()};if(lsg('uvwaauto')==='1')setTimeout(waSale,500)}})();
+(function(){var o=uRenderRes;uRenderRes=function(){o();var L=ULAST;if(!L)return;LASTSALE={customer:L.customer,order:L.order,qty:L.uids.length,rate:L.amount&&L.uids.length?L.amount/L.uids.length:0,amount:L.amount,ts:Date.now(),ids:L.uids.slice()};if(lsg('uvwaauto')==='1')setTimeout(waSale,500)}})();
+/* orders list, order popup */
+function waRow(i){var h=ROWS[i];waDeliver({customer:h.customer,order:h.order,qty:h.qty,rate:h.rate,amount:h.amount,ts:h.ts,dateStr:h.date,ids:h.uids})}
+function uWa(i){var h=UL[i];waDeliver({customer:h.customer,order:h.order,qty:h.uids.length,rate:h.rate,amount:h.amount,ts:h.ts,dateStr:h.date,ids:h.uids})}
+function odWa(){var o=OD;waDeliver({customer:o.customer,order:o.order,qty:o.qty,rate:o.rate,amount:o.amount,ts:o.ts,dateStr:o.date,ids:o.uids})}
+/* udhaar reminder: straight to the customer's WhatsApp */
+function remind(n,b){waDeliverText(n,'Assalam o Alaikum '+n+',\nAapka '+money(b)+' udhaar pending hai. Meherbani karke jald ada kar dein.\nShukriya'+(lsg('uvwafoot')?'\n'+lsg('uvwafoot'):''))}
+function waGiven(k){var e=REMG[k];if(e)waDeliver({customer:e.name,order:e.ord.join(', #'),qty:e.qty,ts:Date.now(),ids:[]})}
+async function remindersCard(){
+  var old=$('remCard');if(old)old.remove();var box=$('moneyBox');if(!box||typeof MN==='undefined'||!MN)return;
+  var t0=new Date();t0.setHours(0,0,0,0);var T0=t0.getTime(),g={};
+  var add=function(name,qty,ord){var k=String(name).trim().toLowerCase(),e=g[k]=g[k]||{name:name,qty:0,ord:[]};e.qty+=qty;if(ord!=='')e.ord.push(ord)};
+  DB.sales.forEach(function(x){if(x.status!=='Undone'&&Number(x.date)>=T0)add(x.customer,x.uids.length,x.order)});
+  try{var r=await net({action:'usedorders'});if(r&&r.ok)r.orders.forEach(function(h){if(h.status!=='Undone'&&Number(h.ts)>=T0)add(h.customer,Number(h.qty)||0,'U'+h.order)})}catch(e){}
+  REMG=g;var keys=Object.keys(g),dues=(MN.dues||[]).filter(function(d){return d.bal>0});
+  var s=document.createElement('section');s.className='card';s.id='remCard';
+  s.innerHTML='<h3>WhatsApp reminders</h3><p class="sub">Tap to open the customer\'s WhatsApp with the message ready. You only press Send.</p>'
+   +'<div class="selinfo" style="margin:0 0 6px"><b>Given IDs today</b> ('+keys.length+')</div>'
+   +(keys.length?keys.map(function(k){var e=g[k],has=PH[k]?'':' <span class="tag">no number</span>';return '<div class="h-item"><div class="who"><b>'+esc(e.name)+has+'</b><span>'+money(e.qty)+' IDs today</span></div><button class="btn sm" onclick="waGiven(\''+k.replace(/\\/g,'\\\\').replace(/'/g,"\\'")+'\')">WhatsApp</button></div>'}).join(''):'<div class="empty" style="padding:8px 0">No IDs given today.</div>')
+   +'<div class="selinfo" style="margin:14px 0 6px"><b>Udhaar pending</b> ('+dues.length+')</div>'
+   +(dues.length?dues.map(function(d){return '<div class="h-item"><div class="who"><b>'+esc(d.name)+(PH[String(d.name).trim().toLowerCase()]?'':' <span class="tag">no number</span>')+'</b><span>owes '+money(d.bal)+'</span></div><button class="btn sm" data-n="'+esc(d.name)+'" data-b="'+d.bal+'" onclick="remind(this.dataset.n,Number(this.dataset.b))">WhatsApp</button></div>'}).join(''):'<div class="empty" style="padding:8px 0">No pending udhaar.</div>');
+  var o2=$('remCard');if(o2)o2.remove();box.insertBefore(s,box.firstChild);
+}
+(function(){var o=moneyExtras;moneyExtras=function(){o();remindersCard()}})();
+/* settings */
+function waCfg(k,v){lsp(k,v);toast('Saved')}
+function waCfgLoad(){
+  var a=$('waCC'),b=$('waIdsChk'),c=$('waAutoChk'),d=$('waFoot');if(!a)return;
+  a.value=lsg('uvwacc')||'92';b.checked=lsg('uvwaids')!=='0';c.checked=lsg('uvwaauto')==='1';d.value=lsg('uvwafoot')||'';
+}
+(function(){var s=window.showTab;window.showTab=function(t){s(t);if(t==='sec')waCfgLoad()}})();
+(function(){var o=enter;enter=function(){var r=o.apply(this,arguments);try{phLoad()}catch(e){}return r}})();
+setInterval(function(){if(!$('app').classList.contains('hidden')&&!document.hidden)phLoad()},300000);
+if(!$('app').classList.contains('hidden'))phLoad();
 </script>
 </body>
 </html>`;
